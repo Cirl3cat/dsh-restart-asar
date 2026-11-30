@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -51,20 +51,28 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   assert.match(built.text, /s\.title="DeepSeek Harness is running as administrator"/)
   assert.doesNotMatch(built.text, /setInterval\(a,1e3\)/, 'the 1 s polling loop is gone')
   assert.match(built.text, /did-finish-load/)
-  // Standard-user restart: a one-shot scheduled task runs the waiting helper
-  // with the interactive token. Explorer is never asked to open the helper:
-  // an elevated process cannot hand off to the medium-integrity shell, it just
-  // opens nothing, which used to make this path silently relaunch elevated.
+  // Standard-user restart: a one-shot scheduled task runs an inline PowerShell
+  // with the interactive token. Explorer is never asked to open anything: an
+  // elevated process cannot hand off to the medium-integrity shell, and the
+  // older wscript + VBS helper baked the install path into a file, which broke
+  // on machines whose install folder is not named after the exe.
   assert.doesNotMatch(built.text, /explorer\.exe/)
   assert.match(built.text, /RegisterTaskDefinition/)
   assert.match(built.text, /Principal\.LogonType=3/)
-  assert.match(built.text, /relaunch-normal\.vbs/)
+  assert.match(built.text, /WindowsPowerShell/)
+  assert.match(built.text, /dsh-restart-asar-relaunch/)
+  assert.doesNotMatch(built.text, /wscript/i)
+  assert.doesNotMatch(built.text, /relaunch-normal\.vbs/)
+  // Both directions relaunch the process that is actually running, never a path
+  // derived from the install folder name.
+  assert.match(built.text, /const exe = process\.execPath;/)
+  assert.match(built.text, /Start-Process " \+ psLiteral\(exe\)/)
   // Administrator restart: one inline elevated PowerShell, no helper files.
   assert.match(built.text, /Start-Process -Verb RunAs/)
   assert.match(built.text, /-EncodedCommand/)
   assert.doesNotMatch(built.text, /relaunch-admin\./)
-  // A missing helper or a refused task explains itself instead of relaunching
-  // elevated, so "Restart" can never quietly keep the Admin badge.
+  // A refused task explains itself instead of relaunching elevated, so
+  // "Restart" can never quietly keep the Admin badge.
   assert.match(built.text, /EXTRA\.fail/)
   assert.equal(MESSAGES.fail.zh.startsWith('无法以普通权限重启'), true)
 })
@@ -78,6 +86,8 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const rev7 = patched.replace(MARK, MARK_V7)
+  assert.equal(status(rev7), 'patched-v7')
   const rev6 = patched.replace(MARK, MARK_V6)
   assert.equal(status(rev6), 'patched-v6')
   const rev5 = patched.replace(MARK, MARK_V5)
@@ -92,6 +102,7 @@ test('an older patch is reported as upgradeable instead of patched', () => {
   assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev7), /restore it first/u)
   assert.throws(() => buildPatch(rev6), /restore it first/u)
   assert.throws(() => buildPatch(rev5), /restore it first/u)
   assert.throws(() => buildPatch(rev4), /restore it first/u)

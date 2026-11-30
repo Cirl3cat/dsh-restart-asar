@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -122,16 +122,12 @@ test('apply patches in place, keeps the archive size, and updates the digest', (
     assert.equal(geometry.integrity.blocks[0], digest)
     // Idempotent second run.
     assert.equal(apply({ asar: fixture.asar }).status, 'already')
-    // The shell-side relaunch helper is written next to the saved original; the
-    // admin helpers of older releases are gone and nothing deletes itself.
-    assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
+    // Both restarts carry their scripts inline: no relaunch helper is written,
+    // and helpers older releases left behind are deleted on the next apply.
+    assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), false)
     assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), false)
     assert.equal(existsSync(join(state, 'relaunch-admin.ps1')), false)
-    const normalVbs = readFileSync(join(state, 'relaunch-normal.vbs'), 'utf16le')
-    assert.match(normalVbs, /WScript\.Sleep/u)
-    assert.match(normalVbs, /Win32_Process/u)
-    assert.equal(normalVbs.includes('DeleteFile'), false, 'the helper must survive for the next restart')
-    assert.equal(normalVbs.includes('relaunch-admin'), false)
+    assert.equal(existsSync(join(state, 'relaunch-admin.started')), false)
     const messages = JSON.parse(readFileSync(join(state, 'messages.json'), 'utf8'))
     assert.deepEqual(messages, MESSAGES)
   } finally {
@@ -309,6 +305,7 @@ for (const [version, marker, state] of [
   ['0.3.2', MARK_V4, 'patched-v4'],
   ['0.3.3', MARK_V5, 'patched-v5'],
   ['0.3.4', MARK_V6, 'patched-v6'],
+  ['0.3.5', MARK_V7, 'patched-v7'],
 ]) {
   test(`a ${version} patch is upgraded from its saved original`, () => {
     isolateState()
@@ -335,6 +332,8 @@ test('clean removes the generated helpers but keeps the saved originals', () => 
   const fixture = fixtureArchive(shellFixture())
   try {
     assert.equal(apply({ asar: fixture.asar }).ok, true)
+    // A helper left behind by 0.3.5 and earlier must disappear on apply.
+    writeFileSync(join(state, 'relaunch-normal.vbs'), 'stale', 'utf16le')
     assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
     assert.equal(existsSync(join(state, 'messages.json')), true)
     assert.equal(existsSync(backupsDirectory()), true)

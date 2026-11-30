@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.6 — 2026-11-30
+
+### 中文
+
+#### 修复
+
+- **换台机器降权就报错：`Windows Script Host … 行 8 … 80070002`。** 0.3.5 的降权助手 `relaunch-normal.vbs` 在 apply 时把可执行文件路径固化成「安装目录名 + `.exe`」（`lib/patcher.mjs` 的 `appExecutable()`），只要安装文件夹与 exe 不同名（自定义目录、便携解压、改过名），第 8 行的 `shell.Run` 就报「系统找不到指定的文件」；而这时应用已经退出，只剩一个错误框。现在不再生成任何 VBS：计划任务的动作直接是 `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand <内联脚本>`，脚本在**按下按钮的那一刻**用 `process.execPath` 取真实 exe，与安装路径完全无关。
+- 0.3.5 留在状态目录里的 `relaunch-normal.vbs` 会在下次 apply 时自动删除。
+
+#### 变更
+
+- 降权与升权现在共用同一段内联 PowerShell 等待逻辑（等旧进程退出 → `Start-Process`），不再依赖 Windows Script Host。降权时任务宿主的控制台窗口会闪一下（UAC 同意后升权本来就会闪，这次是降权也多了这一下）。
+- 重启失败提示不再提「助手缺失」，只说明计划任务被拒绝；8 种语言同步更新。
+- 壳补丁标记升到 `rev8`；`rev1`–`rev7` 的壳会在下次启动时从保存的原版升级。
+- `restore` 接受 `rev1`–`rev8`。
+
+### English
+
+#### Fixed
+
+- **The de-elevating restart failed on other machines: `Windows Script Host … line 8 … 80070002`.** The 0.3.5 helper `relaunch-normal.vbs` baked the executable path at apply time as `<install folder name>.exe` (`appExecutable()` in `lib/patcher.mjs`), so any install whose folder is not named after the exe (custom folder, portable unzip, rename) made `shell.Run` on line 8 fail with file-not-found after the app had already quit, leaving only the error box. No VBS is generated any more: the scheduled task action is `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand <inline script>`, and the script resolves the real executable from `process.execPath` when the button is pressed — independent of the install path.
+- The `relaunch-normal.vbs` left in the state directory by 0.3.5 is removed on the next apply.
+
+#### Changed
+
+- The de-elevating and elevating restarts now share one inline PowerShell wait-and-start script (wait for the old process, then `Start-Process`) and no longer depend on Windows Script Host. The task's console window flashes once on the de-elevating restart.
+- The restart failure notice no longer mentions a missing helper, only a refused scheduled task; all eight languages were updated.
+- The shell patch marker moves to `rev8`; a `rev1`–`rev7` shell is upgraded from its saved original on the next start.
+- `restore` accepts `rev1`–`rev8`.
+
 ## 0.3.5 — 2026-11-30
 
 ### 中文

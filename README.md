@@ -65,11 +65,11 @@
 
 说明：
 
-* **降权没有系统 API**：提升后的进程无法把自己的子进程降回 Medium，而「让 `explorer.exe` 代开脚本」这条常见技巧在提升态下实测**根本不执行**——它既不降权也不报错，应用退出后就不再回来。0.3.5 起改用**一次性计划任务**：主进程通过 Task Scheduler COM 注册一个「交互式令牌 + 最低权限」的任务，动作是 `wscript.exe <relaunch-normal.vbs>`，`Run` 之后立刻删除任务；任务以当前用户的普通令牌运行，VBS 等旧进程退出后再启动 DSH。
+* **降权没有系统 API**：提升后的进程无法把自己的子进程降回 Medium，而「让 `explorer.exe` 代开脚本」这条常见技巧在提升态下实测**根本不执行**——它既不降权也不报错，应用退出后就不再回来。0.3.6 起仍然用**一次性计划任务**：主进程通过 Task Scheduler COM 注册一个「交互式令牌 + 最低权限」的任务，动作是 `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand <内联脚本>`，`Run` 之后立刻删除任务；任务以当前用户的普通令牌运行，内联脚本等旧进程退出后再启动 DSH。**不落盘任何助手文件、不依赖 Windows Script Host**；代价是降权时任务宿主的控制台窗口会闪一下（0.3.5 及更早用 `wscript.exe` 跑 VBS，完全不闪）。
 * **升权**走 `Start-Process -Verb RunAs`（UAC 无法绕过），被提升的是一个隐藏的 PowerShell（`-EncodedCommand` 内联脚本，不落盘），它等旧进程退出后再启动 DSH。UAC 被拒绝时不会重启。
-* 两个启动器都必须等旧进程退出，因为桌面端持有单实例锁：旧进程还在时新进程只会聚焦旧窗口然后自己退出。
+* 两个启动器都必须等旧进程退出，因为桌面端持有单实例锁：旧进程还在时新进程只会聚焦旧窗口然后自己退出。两个方向都在**按下按钮时**用 `process.execPath` 取真实可执行文件，所以装在自定义目录、或安装文件夹没按 exe 命名也能正常重启。
 * 关闭 UAC 时，管理员账户下所有进程都是 High，**不存在** Medium 令牌，所以「重启」只能提示而无法降权。提示框使用与 DSH 相同风格的原生对话框，文案按应用语言本地化。
-* 助手文件缺失、或计划任务被组策略拒绝时，「重启」会弹窗说明并**保持当前进程**，不会按当前权限悄悄重启（0.3.4 及更早版本会这样，表现就是重启后 `Admin` 徽章还在）。
+* 计划任务被组策略拒绝时，「重启」会弹窗说明并**保持当前进程**，不会按当前权限悄悄重启（0.3.4 及更早版本会这样，表现就是重启后 `Admin` 徽章还在）。
 
 ## Admin 徽章
 
@@ -105,7 +105,7 @@ DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单、系统�
 * **串行写入**：apply/restore 先取 `~/.dsh/dsh-restart-asar/patcher.lock`（带 PID，10 分钟无人认领即接管），写完 `fsync` 并回读校验摘要——两个 DSH 实例同时启动也不会交错写坏同一个 asar；
 * **幂等 + 失败即放弃**：已经是补丁状态只做只读检查；结构对不上（换了 DSH 版本或已被别的壳补丁改过）就一个字节都不写，只记日志。
 
-> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev6` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev7`（原版丢失时才需要重装桌面端）。
+> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev7` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev8`（原版丢失时才需要重装桌面端）。
 
 ## 安装
 
@@ -143,10 +143,10 @@ git pull        # 或在插件页重新安装
 ```bash
 node lib/patcher.mjs status                              # 只读检查
 node lib/patcher.mjs apply --dry-run                     # 只验证能否安全打补丁
-node lib/patcher.mjs apply                               # 需要时打补丁（幂等、会写助手文件）
+node lib/patcher.mjs apply                               # 需要时打补丁（幂等、会写本地化文案）
 node lib/patcher.mjs restore                             # 写回安装前的原始 main.js
 node lib/patcher.mjs restore --original <原始 main.js>   # 用指定的原版文件还原
-node lib/patcher.mjs clean                               # 删掉插件写的助手与缓存（保留原版备份）
+node lib/patcher.mjs clean                               # 删掉插件写的文案与缓存（保留原版备份）
 node lib/patcher.mjs clean --backups                     # 连保存的原版一起删（之后 restore 不再可用）
 ```
 
@@ -157,12 +157,12 @@ node lib/patcher.mjs clean --backups                     # 连保存的原版一
 | status | 命令 | 含义 |
 |---|---|---|
 | `patched` | status / apply | 当前壳带的就是本版本补丁 |
-| `patched-v1` … `patched-v6` | status | 旧版本补丁（0.2.x / 0.3.0 / 0.3.1 / 0.3.2 / 0.3.3 / 0.3.4），下次启动自动升级 |
+| `patched-v1` … `patched-v7` | status | 旧版本补丁（0.2.x / 0.3.0 / 0.3.1 / 0.3.2 / 0.3.3 / 0.3.4 / 0.3.5），下次启动自动升级 |
 | `clean` | status / restore | 官方原版结构，没有补丁 |
 | `already` | apply | 已经是最新补丁，什么都没写 |
 | `dry-run` | apply `--dry-run` | 结构可以打补丁，但没有写盘 |
 | `restored` | restore | 已写回保存的原版 |
-| `cleaned` | clean | 已删除插件写的助手与缓存（`removed` 列出删了哪些） |
+| `cleaned` | clean | 已删除插件写的文案与缓存（`removed` 列出删了哪些） |
 | `missing` | status / apply / restore | 找不到 `app.asar`（不是打包的 Windows 桌面端） |
 | `unsupported` | 全部 | 壳结构对不上（换了 DSH 版本或别的补丁），一个字节都不会写 |
 | `write-failed` | apply / restore | 写盘失败；`EACCES`/`EPERM` 会提示用管理员身份启动一次 |
@@ -177,18 +177,17 @@ node lib/patcher.mjs clean --backups                     # 连保存的原版一
 
 | 文件 | 用途 |
 |---|---|
-| `relaunch-normal.vbs` | 计划任务以普通令牌运行它，等旧进程退出后启动 DSH（降权）；不会自删，插件每次启动重写 |
 | `messages.json` | 补丁用到的 8 语言文案（「管理员」后缀、UAC 关闭与重启失败的提示）；缺失时回落为英文 |
 
-0.3.4 及更早版本还写过 `relaunch-admin.vbs`、`relaunch-admin.ps1` 和 `relaunch-admin.started` 标记；`apply` 与 `clean` 会顺手删掉这些遗留文件。
+0.3.5 及更早版本还在同一目录写过 `relaunch-normal.vbs`（降权的 VBS 助手），0.3.4 及更早还写过 `relaunch-admin.vbs`、`relaunch-admin.ps1` 和 `relaunch-admin.started` 标记；`apply` 与 `clean` 会顺手删掉这些遗留文件。
 
-状态目录可用 `DSH_RESTART_ASAR_HOME` 覆盖（旧的 `DSH_RESTART_HOME` 仍兼容），但注意：**补丁里的助手路径写死为默认目录**，覆盖后跨权限重启会回落为普通 `relaunch()`，菜单与徽章不受影响。
+状态目录可用 `DSH_RESTART_ASAR_HOME` 覆盖（旧的 `DSH_RESTART_HOME` 仍兼容）。补丁里的文案路径按运行用户的 `%USERPROFILE%\.dsh\dsh-restart-asar` 读取，覆盖后只是本地化文案回落为英文，菜单、徽章与跨权限重启都不受影响。
 
 ## 卸载
 
 ```bash
 node lib/patcher.mjs restore      # 先还原托盘与菜单
-node lib/patcher.mjs clean        # 再删插件写的助手、缓存与日志
+node lib/patcher.mjs clean        # 再删插件写的文案、缓存与日志
 ```
 
 然后在插件管理器里移除本插件，最后退出并重开 DSH。`clean` 默认保留保存的原版（之后想 `restore` 还用得上）；确定不再需要时用 `clean --backups` 连同 `backups/` 一起删除。
@@ -203,7 +202,7 @@ node lib/patcher.mjs clean        # 再删插件写的助手、缓存与日志
 * 需要重启一次才能看到新菜单与徽章（主进程代码只在启动时读取）。
 * **UAC 必须保持开启**才能把管理员重启成普通用户；关闭 UAC 时「重启」只提示。企业策略禁用 `runas` 动词时「重启（管理员）」无法提权。
 * 降权依赖 Windows 任务计划程序（Task Scheduler）可用；被组策略禁用时「重启」会弹窗说明，不会按当前管理员权限硬重启。
-* 降权助手由 Windows Script Host 执行（VBScript），个别安全软件可能拦截；UAC 提示属于预期。
+* 降权与升权都不再使用 Windows Script Host；降权时任务宿主的控制台窗口会闪一下，属于预期。
 * 桌面端装在 `Program Files` 这类受保护目录、而 DSH 以普通权限运行时，写 `app.asar` 会被拒绝（`write-failed`）；用管理员身份启动一次 DSH 让插件完成打补丁即可。
 * 与其它直接改 `app.asar` 的工具可能冲突；`status` 显示 `unsupported` 时不要强行写入。
 
@@ -232,18 +231,18 @@ node lib/patcher.mjs status --json
 Release 正文**中英双文**（同一段里先中文、后 `### English`），发布说明以 `CHANGELOG.md` 该版本段为唯一来源。注意编码：工作流跑在 ubuntu 上直接读 UTF-8，本地补发时也必须用 UTF-8 写 notes 文件（Node `writeFileSync` 或 `.NET UTF8Encoding($false)`），**不要**用 PowerShell 5.1 的 `Out-File` / `Set-Content` 默认编码——那会把中文变成乱码（0.3.0 的 release 就这么坏过）。
 
 ```bash
-git tag v0.3.5 && git push origin v0.3.5
+git tag v0.3.6 && git push origin v0.3.6
 ```
 
 ## English
 
 `dsh-restart-asar` adds two restart entries to the DeepSeek Harness **desktop** app on Windows:
 
-* **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the shell registers a one-shot Task Scheduler entry that runs the waiting helper with the interactive (unelevated) token; if UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting. Handing the helper to Explorer does not work from an elevated process — it silently opens nothing — so 0.3.5 uses a scheduled task instead.
+* **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the shell registers a one-shot Task Scheduler entry whose action is a hidden `powershell.exe` with an inline `-EncodedCommand` script (no helper file, no Windows Script Host): the task runs with the interactive (unelevated) token, waits for the old process to exit, then starts `process.execPath`. If UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting. Handing a script to Explorer does not work from an elevated process — it silently opens nothing — so a scheduled task is used.
 * **Restart as administrator** (`重启（管理员）`) always cold-starts the app **elevated**, asking for UAC consent when the current process is not elevated.
 * While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (13px italic, theme secondary colour, hidden in the collapsed rail).
 
-A real cold restart: the shell's own quit path (Host shutdown, tray disposal) followed by a fresh process, with a small helper waiting for the single-instance lock to clear. The patch is byte-length preserving (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory) and re-applied on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
+A real cold restart: the shell's own quit path (Host shutdown, tray disposal) followed by a fresh process, with a short-lived hidden PowerShell waiting for the single-instance lock to clear. Both directions resolve the executable from `process.execPath` at click time, so custom install folders work. The patch is byte-length preserving (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory) and re-applied on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
 
 ## License
 
