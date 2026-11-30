@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -122,18 +122,16 @@ test('apply patches in place, keeps the archive size, and updates the digest', (
     assert.equal(geometry.integrity.blocks[0], digest)
     // Idempotent second run.
     assert.equal(apply({ asar: fixture.asar }).status, 'already')
-    // The shell-side relaunch helpers are written next to the saved original.
+    // The shell-side relaunch helper is written next to the saved original; the
+    // admin helpers of older releases are gone and nothing deletes itself.
     assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
-    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), true)
-    assert.equal(existsSync(join(state, 'relaunch-admin.ps1')), true)
-    const adminVbs = readFileSync(join(state, 'relaunch-admin.vbs'), 'utf16le')
-    assert.match(adminVbs, /relaunch-admin\.started/u)
-    assert.match(adminVbs, /WScript\.Sleep/u)
+    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), false)
+    assert.equal(existsSync(join(state, 'relaunch-admin.ps1')), false)
     const normalVbs = readFileSync(join(state, 'relaunch-normal.vbs'), 'utf16le')
-    assert.equal(normalVbs.includes('relaunch-admin.started'), false)
-    const helper = readFileSync(join(state, 'relaunch-admin.ps1'), 'utf16le')
-    assert.match(helper, /Get-Process -Name '/u)
-    assert.match(helper, /Start-Process '/u)
+    assert.match(normalVbs, /WScript\.Sleep/u)
+    assert.match(normalVbs, /Win32_Process/u)
+    assert.equal(normalVbs.includes('DeleteFile'), false, 'the helper must survive for the next restart')
+    assert.equal(normalVbs.includes('relaunch-admin'), false)
     const messages = JSON.parse(readFileSync(join(state, 'messages.json'), 'utf8'))
     assert.deepEqual(messages, MESSAGES)
   } finally {
@@ -310,6 +308,7 @@ for (const [version, marker, state] of [
   ['0.3.1', MARK_V3, 'patched-v3'],
   ['0.3.2', MARK_V4, 'patched-v4'],
   ['0.3.3', MARK_V5, 'patched-v5'],
+  ['0.3.4', MARK_V6, 'patched-v6'],
 ]) {
   test(`a ${version} patch is upgraded from its saved original`, () => {
     isolateState()
@@ -336,15 +335,15 @@ test('clean removes the generated helpers but keeps the saved originals', () => 
   const fixture = fixtureArchive(shellFixture())
   try {
     assert.equal(apply({ asar: fixture.asar }).ok, true)
-    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), true)
+    assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
     assert.equal(existsSync(join(state, 'messages.json')), true)
     assert.equal(existsSync(backupsDirectory()), true)
 
     const result = clean()
     assert.equal(result.ok, true)
     assert.equal(result.status, 'cleaned')
-    assert.equal(result.removed.includes('relaunch-admin.vbs'), true)
-    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), false)
+    assert.equal(result.removed.includes('relaunch-normal.vbs'), true)
+    assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), false)
     assert.equal(existsSync(join(state, 'messages.json')), false)
     assert.equal(existsSync(backupsDirectory()), true, 'saved originals stay unless requested')
 

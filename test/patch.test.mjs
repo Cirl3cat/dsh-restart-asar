@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -40,7 +40,7 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   assert.equal(MESSAGES.suffix.en, ' (administrator)')
   assert.equal(MESSAGES.uac.zh.startsWith('UAC'), true)
   // UAC-off explanation and the sidebar badge hook.
-  assert.match(built.text, /UAC_TEXT = EXTRA\.uac/)
+  assert.match(built.text, /EXTRA\.uac \?\? \{\}/)
   assert.match(built.text, /UAC is off; enable UAC and retry\./)
   // Badge: 13px italic, still the inherited shell font, no baseline nudge,
   // re-mounted through a sidebar observer instead of a 1 s poll.
@@ -51,12 +51,22 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   assert.match(built.text, /s\.title="DeepSeek Harness is running as administrator"/)
   assert.doesNotMatch(built.text, /setInterval\(a,1e3\)/, 'the 1 s polling loop is gone')
   assert.match(built.text, /did-finish-load/)
-  // Administrator restart: elevated wscript first, PowerShell as the fallback.
+  // Standard-user restart: a one-shot scheduled task runs the waiting helper
+  // with the interactive token. Explorer is never asked to open the helper:
+  // an elevated process cannot hand off to the medium-integrity shell, it just
+  // opens nothing, which used to make this path silently relaunch elevated.
+  assert.doesNotMatch(built.text, /explorer\.exe/)
+  assert.match(built.text, /RegisterTaskDefinition/)
+  assert.match(built.text, /Principal\.LogonType=3/)
+  assert.match(built.text, /relaunch-normal\.vbs/)
+  // Administrator restart: one inline elevated PowerShell, no helper files.
   assert.match(built.text, /Start-Process -Verb RunAs/)
-  assert.match(built.text, /relaunch-admin\.vbs/)
-  assert.match(built.text, /relaunch-admin\.started/)
-  assert.match(built.text, /wscript\.exe/)
-  assert.match(built.text, /relaunch-admin\.ps1/)
+  assert.match(built.text, /-EncodedCommand/)
+  assert.doesNotMatch(built.text, /relaunch-admin\./)
+  // A missing helper or a refused task explains itself instead of relaunching
+  // elevated, so "Restart" can never quietly keep the Admin badge.
+  assert.match(built.text, /EXTRA\.fail/)
+  assert.equal(MESSAGES.fail.zh.startsWith('无法以普通权限重启'), true)
 })
 
 test('patching twice is a no-op', () => {
@@ -68,6 +78,8 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const rev6 = patched.replace(MARK, MARK_V6)
+  assert.equal(status(rev6), 'patched-v6')
   const rev5 = patched.replace(MARK, MARK_V5)
   assert.equal(status(rev5), 'patched-v5')
   const rev4 = patched.replace(MARK, MARK_V4)
@@ -80,6 +92,7 @@ test('an older patch is reported as upgradeable instead of patched', () => {
   assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev6), /restore it first/u)
   assert.throws(() => buildPatch(rev5), /restore it first/u)
   assert.throws(() => buildPatch(rev4), /restore it first/u)
   assert.throws(() => buildPatch(rev3), /restore it first/u)

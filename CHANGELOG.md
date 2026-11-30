@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.5 — 2026-11-30
+
+### Fixed
+
+- **0.3.4 never loaded.** `package.json` was committed with a UTF-8 BOM, and the plugin manager parses it with strict JSON (`Unexpected token '﻿'`), so the whole bundle stayed inactive: the patched shell still showed the menus, but no helper was ever refreshed or written. "Restart" then fell back to an elevated relaunch, which is why the `Admin` badge stayed after a "standard user" restart and why a following administrator restart needed no UAC prompt. The BOM is gone, and `npm test` now fails if a shipped JSON file grows one.
+- **The standard-user restart really de-elevates.** Handing `relaunch-normal.vbs` to `explorer.exe` from an elevated process silently does nothing (measured on Windows 11): the app quit and the helper never ran. The restart now registers a one-shot Task Scheduler entry through the Task Scheduler COM API (interactive token, lowest privileges), runs it, and deletes the entry; the task host starts the waiting helper with the unelevated token.
+- A restart whose helper is missing or whose scheduled task is refused shows a localized explanation and keeps the current process, instead of relaunching with the current (elevated) token.
+
+### Changed
+
+- The administrator restart no longer raises `wscript.exe` with a `relaunch-admin.vbs` marker and a `relaunch-admin.ps1` fallback. It elevates one hidden PowerShell whose inline `-EncodedCommand` waits for the old process and starts the new one: no helper file, no marker, no 1.5 s race.
+- The shell patch marker moves to `rev7`; a `rev6` (or older) shell is upgraded from its saved original on the next start.
+- The relaunch helper no longer deletes itself: the plugin rewrites it at every start and `clean` removes it. Leftover `relaunch-admin.vbs` / `relaunch-admin.ps1` / `relaunch-admin.started` files from 0.3.4 and earlier are removed on the next apply.
+- `restore` accepts every patch revision this plugin wrote (`rev1`–`rev7`), not just `rev1`, `rev2` and the current one.
+
 ## 0.3.4 — 2026-11-30
 
 ### Changed
