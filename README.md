@@ -229,6 +229,8 @@ node lib/patcher.mjs status --json
 
 **发布**：打 `v*` tag 并推送后，`.github/workflows/release.yml` 会自动从 `CHANGELOG.md` 取同名段落创建 GitHub Release；先写 CHANGELOG 再打 tag 即可。手工补发旧版本或 notes 需要重写时，用 `gh release create`。
 
+Release 正文**中英双文**（同一段里先中文、后 `### English`），发布说明以 `CHANGELOG.md` 该版本段为唯一来源。注意编码：工作流跑在 ubuntu 上直接读 UTF-8，本地补发时也必须用 UTF-8 写 notes 文件（Node `writeFileSync` 或 `.NET UTF8Encoding($false)`），**不要**用 PowerShell 5.1 的 `Out-File` / `Set-Content` 默认编码——那会把中文变成乱码（0.3.0 的 release 就这么坏过）。
+
 ```bash
 git tag v0.3.5 && git push origin v0.3.5
 ```
