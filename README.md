@@ -16,6 +16,9 @@
     <td align="center"><img src="docs/screenshots/restart-confirm.png" width="380" alt="重启确认"><br><sub>重启确认 — 沿用 shell 自己的退出确认</sub></td>
     <td align="center"><img src="docs/screenshots/admin-badge.png" width="380" alt="Admin 徽章"><br><sub>Admin 徽章 — 13px 斜体，继承 shell 字体</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/uac-notice.png" width="380" alt="UAC 关闭时的提示"><br><sub>UAC 关闭时点「重启」— 说明无法以标准用户启动，不重启、也不再弹 UAC</sub></td>
+  </tr>
 </table>
 
 给 **DeepSeek Harness 桌面端** 增加两个可跨权限重启的入口，并在管理员模式下显示一枚 `Admin` 徽章：
@@ -81,7 +84,7 @@
 
 ## 截图说明
 
-开头那四张截图取自受支持的 Windows 桌面端（中文界面、150% 缩放）：应用菜单与托盘菜单由 Electron 渲染，重启确认框是系统原生对话框，`Admin` 徽章是注入到侧栏 logo 行的 DOM 节点。
+开头那五张截图取自受支持的 Windows 桌面端（中文界面、150% 缩放）：应用菜单与托盘菜单由 Electron 渲染，重启确认框和 UAC 提示是系统原生对话框，`Admin` 徽章是注入到侧栏 logo 行的 DOM 节点。
 
 ## 为什么需要改 `app.asar`
 
