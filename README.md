@@ -5,6 +5,19 @@
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-4e6ef2)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
+## 截图
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/app-menu.png" width="380" alt="应用菜单"><br><sub>应用菜单 — 重启 / 重启（管理员）/ 退出</sub></td>
+    <td align="center"><img src="docs/screenshots/tray-menu.png" width="380" alt="托盘菜单"><br><sub>托盘菜单 — 打开 / 重启 / 重启（管理员）/ 退出</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/restart-confirm.png" width="380" alt="重启确认"><br><sub>重启确认 — 沿用 shell 自己的退出确认</sub></td>
+    <td align="center"><img src="docs/screenshots/admin-badge.png" width="380" alt="Admin 徽章"><br><sub>Admin 徽章 — 13px 斜体，继承 shell 字体</sub></td>
+  </tr>
+</table>
+
 给 **DeepSeek Harness 桌面端** 增加两个可跨权限重启的入口，并在管理员模式下显示一枚 `Admin` 徽章：
 
 * **重启（普通权限）**：`重启`。无论当前以什么权限运行，新进程都以标准用户（Medium）启动。
@@ -66,9 +79,9 @@
 
 实现方式：主进程在窗口 `did-finish-load` 后检查自身是否提权，是则 `insertCSS` + `executeJavaScript` 把徽章节点插进 logo 行；用定时检查处理侧栏重挂载（折叠/展开、语言切换）。该注入只对 Windows 桌面端生效，浏览器里的 `dsh web` 没有进程提权概念。
 
-## 截图
+## 截图说明
 
-[`docs/screenshots/`](docs/screenshots/) 里是 0.2.0 的菜单 / 托盘 / 重启确认框截图；0.3.0 新增的「重启（管理员）」和 `Admin` 徽章截图待补（需要以新补丁重启一次应用后才能截）。功能本身已在本机以同一补丁验证通过。
+开头那四张截图取自受支持的 Windows 桌面端（中文界面、150% 缩放）：应用菜单与托盘菜单由 Electron 渲染，重启确认框是系统原生对话框，`Admin` 徽章是注入到侧栏 logo 行的 DOM 节点。
 
 ## 为什么需要改 `app.asar`
 
