@@ -177,7 +177,7 @@ export function apply(ctx) {
             result.status === 'patched'
               ? `shell patched (${result.asar}); quit and reopen DeepSeek Harness to show the Restart entries`
               : `shell already patched (${result.asar ?? 'unknown archive'})`
-          log(ctx, 'info', message)
+          log(ctx, 'info', result.note ?? message)
           if (result.integrity === 'mismatch') {
             log(
               ctx,

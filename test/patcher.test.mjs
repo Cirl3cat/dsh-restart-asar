@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -121,6 +121,14 @@ test('apply patches in place, keeps the archive size, and updates the digest', (
     assert.equal(geometry.integrity.blocks[0], digest)
     // Idempotent second run.
     assert.equal(apply({ asar: fixture.asar }).status, 'already')
+    // The shell-side relaunch helpers are written next to the saved original.
+    assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
+    assert.equal(existsSync(join(state, 'relaunch-admin.ps1')), true)
+    const helper = readFileSync(join(state, 'relaunch-admin.ps1'), 'utf16le')
+    assert.match(helper, /Get-Process -Name '/u)
+    assert.match(helper, /Start-Process '/u)
+    const messages = JSON.parse(readFileSync(join(state, 'messages.json'), 'utf8'))
+    assert.deepEqual(messages, MESSAGES)
   } finally {
     fixture.cleanup()
   }
@@ -280,10 +288,29 @@ test('a shell patched under the old plugin name can still be restored', () => {
     const padded = legacy + ' '.repeat(Buffer.byteLength(stock, 'utf8') - Buffer.byteLength(legacy, 'utf8'))
     assert.equal(Buffer.byteLength(padded, 'utf8'), Buffer.byteLength(stock, 'utf8'))
     writeFileSync(fixture.asar, packAsar(padded))
-    assert.equal(status({ asar: fixture.asar }).status, 'patched')
+    assert.equal(status({ asar: fixture.asar }).status, 'patched-v1')
     const result = restore({ asar: fixture.asar })
     assert.equal(result.ok, true, result.message)
     assert.equal(readFileSync(fixture.asar).equals(original), true)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('a 0.2.x patch is upgraded from its saved original', () => {
+  isolateState()
+  const fixture = fixtureArchive(shellFixture())
+  try {
+    assert.equal(apply({ asar: fixture.asar }).ok, true)
+    const stockBytes = Buffer.byteLength(shellFixture(), 'utf8')
+    const v1 = Buffer.from(`${MARK_V1}\n${shellFixture()}`, 'utf8').subarray(0, stockBytes).toString('utf8')
+    writeFileSync(fixture.asar, packAsar(v1))
+    assert.equal(status({ asar: fixture.asar }).status, 'patched-v1')
+    const result = apply({ asar: fixture.asar })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.status, 'patched')
+    assert.match(result.note, /upgraded/u)
+    assert.equal(status({ asar: fixture.asar }).status, 'patched')
   } finally {
     fixture.cleanup()
   }

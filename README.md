@@ -5,13 +5,13 @@
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-4e6ef2)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-给 **DeepSeek Harness 桌面端** 增加「重启」：
+给 **DeepSeek Harness 桌面端** 增加两个可跨权限重启的入口，并在管理员模式下显示一枚 `Admin` 徽章：
 
-* **应用菜单**：`应用` → `开发者工具` 下面的横线之后、`退出` 之上，新增 **重启**（与 `检查更新…` / `管理 dsh 命令…` 的相邻关系一致）。
-* **系统托盘**：右键菜单变成 `打开 DeepSeek Harness` / 分隔线 / **重启 DeepSeek Harness** / 分隔线 / `退出 DeepSeek Harness`。
-* **等价于完全退出后冷启动**：走 Electron 的 `app.relaunch()` + 官方退出流程（Host 正常关闭、托盘图标正常移除），新进程完全冷启动；不是在旧进程里热重载。
-* **语言跟随应用设置**：菜单文案直接取壳自带的 `restartApplication` / `aboutProduct` 词典，和「打开 / 退出」用的是同一套 locale。通用设置里切换语言后，标题菜单下一次弹出、托盘下一次刷新就变。
-* 有任务在跑时先弹原生确认框（标题/按钮都是「重启」，说明沿用官方的「正在运行的任务将会中断」）；空闲时一次点击直接重启。
+* **重启（普通权限）**：`重启`。无论当前以什么权限运行，新进程都以标准用户（Medium）启动。
+* **重启（管理员）**：`重启（管理员）`。无论当前以什么权限运行，新进程都以管理员（High）启动；非管理员时需要 UAC 同意。
+* **Admin 徽章**：应用以管理员运行时，侧栏 logo 右侧出现小字 `Admin`；普通权限下不显示。
+* 两者都等价于**完全退出后冷启动**：走 Electron 的 `app.relaunch()` / 官方退出流程（Host 正常关闭、托盘图标正常移除），不是热重载。
+* 菜单文案跟随应用语言；`（管理员）` 后缀在 8 种内置语言里本地化。
 
 ```
 应用
@@ -22,28 +22,62 @@
 ├─ ─────────────
 ├─ 开发者工具        Ctrl+Shift+I
 ├─ ─────────────
-├─ 重启              ← 新增
+├─ 重启              ← 强制普通权限
+├─ 重启（管理员）     ← 强制管理员权限
 └─ 退出
 ```
 
-## 实际效果
+```
+托盘的 DeepSeek Harness 菜单
+├─ 打开 DeepSeek Harness
+├─ ─────────────
+├─ 重启 DeepSeek Harness
+├─ ─────────────
+├─ 重启 DeepSeek Harness（管理员）
+├─ ─────────────
+└─ 退出 DeepSeek Harness
+```
 
-| 应用菜单 | 系统托盘 |
-| --- | --- |
-| ![应用菜单里的「重启」](docs/screenshots/app-menu.png) | ![托盘里的「重启 DeepSeek Harness」](docs/screenshots/tray-menu.png) |
+## 权限语义
 
-有任务在运行时，点「重启」会先弹出与官方退出同源的确认框（标题和按钮都写「重启」，说明沿用官方文案）：
+| 当前运行权限 | 点「重启」 | 点「重启（管理员）」 |
+|---|---|---|
+| 管理员（High） | Explorer 代启 → 普通权限 | 直接冷启动，保持管理员 |
+| 普通用户（Medium） | 直接冷启动，保持普通 | 弹 UAC → 同意后管理员；拒绝则不动 |
+| 管理员 + 已关闭 UAC | 弹窗说明无法降权，不重启 | 保持管理员重启 |
+| 有两个以上 DSH 实例 | 不支持（单实例锁决定） | 同左 |
 
-![重启确认框](docs/screenshots/restart-confirm.png)
+说明：
+
+* **降权**没有系统 API，标准做法是借 Explorer（始终是 Medium）代启一个新进程；本插件在 `%USERPROFILE%\.dsh\dsh-restart-asar\` 下写一个 `relaunch-normal.vbs`，由 Explorer 以普通令牌运行，它等旧进程退出后再启动 DSH。
+* **升权**走 `Start-Process -Verb RunAs`（UAC 无法绕过），对应 `relaunch-admin.ps1`，同样等旧进程退出后再启动。
+* 两个助手都必须等旧进程退出，因为桌面端持有单实例锁：旧进程还在时新进程只会聚焦旧窗口然后自己退出。
+* 关闭 UAC 时，管理员账户下所有进程（包括 Explorer）都是 High，**不存在** Medium 令牌，所以「重启」只能提示而无法降权。提示框使用与 DSH 相同风格的原生对话框，文案按应用语言本地化。
+
+## Admin 徽章
+
+应用以管理员运行时：
+
+* 位置：侧栏 `deepseek HARNESS` wordmark 右侧（跟随 logo 行的流式布局，拖动左栏宽度时正常）。
+* 样式：14px（与左侧工作区名称同字号）、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定。
+* 折叠成 56px 竖栏时随 wordmark 一起隐藏；点击徽章不会触发 logo 的「新会话」快捷方式。
+* 非管理员运行时不显示，也不做任何注入。
+
+实现方式：主进程在窗口 `did-finish-load` 后检查自身是否提权，是则 `insertCSS` + `executeJavaScript` 把徽章节点插进 logo 行；用定时检查处理侧栏重挂载（折叠/展开、语言切换）。该注入只对 Windows 桌面端生效，浏览器里的 `dsh web` 没有进程提权概念。
+
+## 截图
+
+[`docs/screenshots/`](docs/screenshots/) 里是 0.2.0 的菜单 / 托盘 / 重启确认框截图；0.3.0 新增的「重启（管理员）」和 `Admin` 徽章截图待补（需要以新补丁重启一次应用后才能截）。功能本身已在本机以同一补丁验证通过。
 
 ## 为什么需要改 `app.asar`
 
-DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单和系统托盘都属于 **Electron 主进程**；官方没有暴露菜单 / 托盘 / Electron 的扩展点。所以本插件在 Host 启动后，对桌面端 `resources/app.asar` 里的 `/lib/main.js` 打一个**最小、等长、可回滚**的补丁：
+DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单、系统托盘、窗口注入都属于 **Electron 主进程**；官方没有暴露菜单 / 托盘 / Electron 的扩展点。所以本插件在 Host 启动后，对桌面端 `resources/app.asar` 里的 `/lib/main.js` 打一个**最小、等长、可回滚**的补丁：
 
-1. `applicationItems()` 里，在 `...hideCommands` 之后、`role: "quit"` 之前插入「重启」项；
-2. `DesktopTray.relabel()` 的托盘模板里，在「打开」和「退出」之间插入「重启」，两侧都用官方同款分隔线；
-3. `new DesktopTray({...})` 多传一个 `restart` 回调；
-4. 在 `main()` 里注入 `restartApplication()`：先按官方的 `inspectQuit()` / `resolveDesktopQuitPrompt()` 判断要不要确认，再 `app.relaunch()` + `quitWithoutConfirmation()`。
+1. `applicationItems()` 里，在 `...hideCommands` 之后、`role: "quit"` 之前插入「重启」和「重启（管理员）」两项；
+2. `DesktopTray` 的托盘模板里，按「打开 / 重启 / 重启（管理员） / 退出」重排，条目之间保留官方分隔线；
+3. `new DesktopTray({...})` 多传 `restart` / `restartAdmin` 两个回调；
+4. 在 `main()` 里注入权限判断、跨权限重启、UAC 关闭提示，以及 `Admin` 徽章注入；
+5. 在模块作用域注入一个 `adminSuffix()`，从 `messages.json` 读取各语言的「管理员」后缀。
 
 补丁的几个硬约束：
 
@@ -53,7 +87,7 @@ DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单和系统�
 * **串行写入**：apply/restore 先取 `~/.dsh/dsh-restart-asar/patcher.lock`（带 PID，10 分钟无人认领即接管），写完 `fsync` 并回读校验摘要——两个 DSH 实例同时启动也不会交错写坏同一个 asar；
 * **幂等 + 失败即放弃**：已经是补丁状态只做只读检查；结构对不上（换了 DSH 版本或已被别的壳补丁改过）就一个字节都不写，只记日志。
 
-> 0.1.x 版本写入的补丁标记是 `dsh-restart: shell patch`，改名后仍能被识别为 `patched`（可以正常 `restore`），不会被误判成未知布局。
+> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；0.2.x 的补丁会在下次启动时从它保存的原版自动升级到 0.3.0（原版丢失时才需要重装桌面端）。当前补丁标记为 `rev2`。
 
 ## 安装
 
@@ -89,18 +123,26 @@ git pull        # 或在插件页重新安装
 不需要装插件也能用，任何 Node.js ≥ 20：
 
 ```bash
-node lib/patcher.mjs status            # 只读检查
-node lib/patcher.mjs apply --dry-run   # 只验证能否安全打补丁
-node lib/patcher.mjs apply             # 需要时打补丁（幂等）
-node lib/patcher.mjs restore           # 写回安装前的原始 main.js
+node lib/patcher.mjs status                              # 只读检查
+node lib/patcher.mjs apply --dry-run                     # 只验证能否安全打补丁
+node lib/patcher.mjs apply                               # 需要时打补丁（幂等、会写助手文件）
+node lib/patcher.mjs restore                             # 写回安装前的原始 main.js
 node lib/patcher.mjs restore --original <原始 main.js>   # 用指定的原版文件还原
 ```
 
-加 `--json` 输出机器可读结果，加 `--asar <path>` 指定别的 `app.asar`。`status` 里的 `restorable` 表示「已保存的原版与当前壳的字节数对得上」，为 `false` 时 `restore` 会拒绝写入并说明原因。
+加 `--json` 输出机器可读结果，加 `--asar <path>` 指定别的 `app.asar`。`status` 里的 `restorable` 表示「已保存的原版与当前壳的字节数对得上」，为 `false` 时 `restore` 会拒绝写入并说明原因。`status` 还可能返回 `patched-v1`（0.2.x 的旧补丁，等待升级）。
 
 默认路径按以下顺序解析：`--asar` → `DSH_DESKTOP_APP_ASAR` → `DSH_NODE_EXECUTABLE` 同级的 `resources/app.asar` → 本进程可执行文件同级的 `resources/app.asar` → `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` → `%ProgramFiles%\DeepSeek Harness\resources\app.asar`。
 
-每次运行的状态在 `~/.dsh/dsh-restart-asar/status.json`，日志在 `~/.dsh/dsh-restart-asar/dsh-restart-asar.log`，备份与锁在 `~/.dsh/dsh-restart-asar/backups/` 和 `patcher.lock`。状态目录可用 `DSH_RESTART_ASAR_HOME` 覆盖（旧的 `DSH_RESTART_HOME` 仍兼容）。
+每次运行的状态在 `~/.dsh/dsh-restart-asar/status.json`，日志在 `~/.dsh/dsh-restart-asar/dsh-restart-asar.log`，备份与锁在 `~/.dsh/dsh-restart-asar/backups/` 和 `patcher.lock`。同一个目录还有：
+
+| 文件 | 用途 |
+|---|---|
+| `relaunch-normal.vbs` | 由 Explorer 以普通权限运行，等旧进程退出后启动 DSH（降权） |
+| `relaunch-admin.ps1` | 由 `Start-Process -Verb RunAs` 以管理员运行，等旧进程退出后启动 DSH（升权） |
+| `messages.json` | 补丁用到的 8 语言文案（「管理员」后缀、UAC 提示）；缺失时回落为英文 |
+
+状态目录可用 `DSH_RESTART_ASAR_HOME` 覆盖（旧的 `DSH_RESTART_HOME` 仍兼容），但注意：**补丁里的助手路径写死为默认目录**，覆盖后跨权限重启会回落为普通 `relaunch()`，菜单与徽章不受影响。
 
 ## 卸载
 
@@ -112,43 +154,44 @@ node lib/patcher.mjs restore      # 先还原托盘与菜单
 
 ## 安全边界与限制
 
-* 只支持**打包的官方 Windows 桌面端**；`dsh web`、headless、开发模式没有系统托盘，插件会安全跳过。
-* 只改写 `/lib/main.js` 中已知的四处结构；任何结构变化都会让补丁**失败而不是写坏文件**。
+* 只支持**打包的官方 Windows 桌面端**；`dsh web`、headless、开发模式没有系统托盘，插件会安全跳过。`Admin` 徽章也只在桌面端生效。
+* 只改写 `/lib/main.js` 中已知的几处结构；任何结构变化都会让补丁**失败而不是写坏文件**。
 * 不改注册表、不加启动项、不联网。
-* 需要重启一次才能看到菜单（主进程代码只在启动时读取）。
+* 需要重启一次才能看到新菜单与徽章（主进程代码只在启动时读取）。
+* **UAC 必须保持开启**才能把管理员重启成普通用户；关闭 UAC 时「重启」只提示。企业策略禁用 `runas` 动词时「重启（管理员）」无法提权。
+* 降权依赖 Explorer 正常运行；被替换/未运行的 shell 下会回落为保持当前权限。
+* 助手脚本由系统脚本宿主执行（VBScript / PowerShell），个别安全软件可能拦截；UAC 提示属于预期。
 * 与其它直接改 `app.asar` 的工具可能冲突；`status` 显示 `unsupported` 时不要强行写入。
 
 ## 兼容性
 
 | 项目 | 要求 |
-| --- | --- |
+|---|---|
 | DSH | `>=0.2.2-rc.5`（在 0.2.2-rc.5 上验证） |
 | 平台 | 打包的 Windows 桌面端（Electron）；`dsh web` / headless 不受支持 |
 | Node（CLI/测试用） | ≥ 20 |
 
-补丁的硬门槛是**壳的 `lib/main.js` 结构**（四处锚点 + `restartApplication` 等词典键），不是版本号。DSH 升级后如果结构变了，patcher 返回 `unsupported` 并跳过写入——菜单不会出现，但客户端不会被改坏；此时更新 `lib/patch.js` 里的锚点即可。
+补丁的硬门槛是**壳的 `lib/main.js` 结构**（锚点 + `restartApplication` 等词典键），不是版本号。DSH 升级后如果结构变了，patcher 返回 `unsupported` 并跳过写入——菜单不会出现，但客户端不会被改坏；此时更新 `lib/patch.js` 里的锚点即可。
 
 ## 开发
 
 ```bash
 node --check index.js
-node --test test/patch.test.mjs test/patcher.test.mjs   # 纯文本补丁 + 合成 asar 的 apply/restore（测试自带隔离的状态目录）
+node --test test/patch.test.mjs test/patcher.test.mjs   # 纯文本补丁 + 合成 asar 的 apply/restore/升级（测试自带隔离的状态目录）
 node lib/patcher.mjs status --json
 ```
 
-`lib/patch.js` 是纯文本函数（无 IO），`lib/asar.js` 只做等长读写与摘要刷新，`lib/patcher.mjs` 是 CLI。
+`lib/patch.js` 是纯文本函数（无 IO），`lib/asar.js` 只做等长读写与摘要刷新，`lib/patcher.mjs` 是 CLI，`index.js` 是 Cordis 插件入口。
 
 ## English
 
-`dsh-restart-asar` adds a **Restart** entry to the DeepSeek Harness **desktop** app on Windows:
+`dsh-restart-asar` adds two restart entries to the DeepSeek Harness **desktop** app on Windows:
 
-* **Application menu**: `应用` → **重启**, directly above **退出** (same adjacency as `检查更新…` / `管理 dsh 命令…`).
-* **System tray**: `Open DeepSeek Harness` / separator / **Restart DeepSeek Harness** / separator / `Quit DeepSeek Harness`.
-* **A real cold restart**: `app.relaunch()` plus the shell's own quit path (Host shutdown, tray icon disposal), not a renderer reload.
-* **Follows the app language**: labels come from the shell's own `restartApplication` / `aboutProduct` dictionaries, the same locale used by Open/Quit.
-* Running work is protected by the same inspection as Quit (`inspectQuit()` + `resolveDesktopQuitPrompt()`); the native confirmation is titled and labelled **Restart**.
+* **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the restart is handed to Explorer's medium-integrity token; if UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting.
+* **Restart as administrator** (`重启（管理员）`) always cold-starts the app **elevated**, asking for UAC consent when the current process is not elevated.
+* While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (14px, theme secondary colour, hidden in the collapsed rail).
 
-Why an asar patch: DSH plugins run in the Host child process and Cordis exposes no Electron/menu/tray service, so the shell's `resources/app.asar` → `/lib/main.js` gets a byte-length-preserving patch (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory). The plugin re-applies it on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
+A real cold restart: the shell's own quit path (Host shutdown, tray disposal) followed by a fresh process, with a small helper waiting for the single-instance lock to clear. The patch is byte-length preserving (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory) and re-applied on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
 
 ## License
 

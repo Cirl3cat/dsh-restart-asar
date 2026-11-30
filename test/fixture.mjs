@@ -6,8 +6,8 @@
 /** Stock `main.js` text with region markers available as byte slack. */
 export function shellFixture() {
   const regions = []
-  for (let i = 0; i < 40; i += 1) {
-    regions.push(`//#region fixture/part-${String(i)}`, `const filler${String(i)} = ${String(i)};`, `//#endregion`)
+  for (let i = 0; i < 120; i += 1) {
+    regions.push(`//#region fixture/part-${String(i)} ${'#'.repeat(40)}`, `const filler${String(i)} = ${String(i)};`, `//#endregion`)
   }
   return `import { app, dialog, nativeImage } from "electron";
 ${regions.join('\n')}
@@ -16,6 +16,10 @@ async function main() {
 	const backend = {};
 	const applicationIconPath = "icon.png";
 	const hideCommands = [];
+	const createMainWindow = () => {
+		const window = createWindow(appPreload, false, true);
+		mainWindow = window;
+	};
 	const applicationItems = () => [
 		{ type: "separator" },
 		...hideCommands,

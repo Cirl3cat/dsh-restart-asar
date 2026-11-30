@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.0 — 2026-11-30
+
+### Added
+
+- **Restart as administrator**: a second entry in both the caption menu (`重启（管理员）`) and the system tray (`重启 DeepSeek Harness（管理员）`). It always cold-starts the app elevated; a standard-user process gets the usual UAC prompt, an already elevated one restarts silently.
+- **Admin badge**: while the app runs elevated, the sidebar shows a small `Admin` label immediately right of the `deepseek HARNESS` wordmark (14px, theme secondary text colour, inherits the shell font, disappears with the collapsed rail, and does not trigger the brand's New Session shortcut).
+- The administrator label is localised for every shipped shell locale (`en`, `zh-CN`, `ja`, `es`, `fr`, `de`, `ru`, `pt`); full-width brackets without a space for Chinese and Japanese, half-width brackets with a space for the rest.
+- `messages.json` and two relaunch helpers (`relaunch-normal.vbs`, `relaunch-admin.ps1`) are written next to the saved original; the helpers wait for the single-instance lock to clear before starting the new process.
+
+### Changed
+
+- **`重启` / `重启 DeepSeek Harness` now always restart as a standard user.** When the current process is elevated and UAC is enabled, the restart is handed to Explorer's standard-integrity token; when UAC is disabled the action explains that Windows cannot de-elevate and does not restart.
+- The shell patch marker moved to `rev2`; a 0.2.x patch is upgraded automatically from its saved original on the next start (no reinstall needed unless that original is gone).
+
+### Fixed
+
+- The restart confirmation keeps the shell's own inspect-quit flow; nothing is written to the archive when the generated patch cannot fit.
+
 ## 0.2.0 — 2026-11-25
 
 ### Changed

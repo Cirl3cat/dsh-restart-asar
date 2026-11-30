@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -18,10 +18,33 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   assert.equal(built.text.split(MARK).length - 1, 1)
   assert.match(built.text, /label: currentDesktopLocale\(\)\.messages\.restartApplication/)
   assert.match(built.text, /messages\.restartApplication \+ " " \+ messages\.aboutProduct/)
-  assert.match(built.text, /restart: \(\) => \{\n\t\t\t\tvoid restartApplication\(\);/)
-  // Menu order: separator -> restart -> quit.
+  assert.match(built.text, /restart: \(\) => \{ void restartApplication\("normal"\); \}/)
+  assert.match(built.text, /restartAdmin: \(\) => \{ void restartApplication\("admin"\); \}/)
+  // Menu order: restart -> restart (administrator) -> quit.
   const menu = built.text.slice(built.text.indexOf('...hideCommands'))
-  assert.ok(menu.indexOf('restartApplication') < menu.indexOf('role: "quit"'))
+  const normal = menu.indexOf('restartApplication("normal")')
+  const admin = menu.indexOf('restartApplication("admin")')
+  assert.ok(normal !== -1 && normal < admin, 'normal restart must precede the administrator one')
+  assert.ok(admin < menu.indexOf('role: "quit"'), 'both restart entries must precede Quit')
+  // Tray: four labels with a separator between the two restart entries.
+  const tray = built.text.slice(built.text.indexOf('tray.setContextMenu'))
+  assert.match(tray, /this\.options\.restart\(\)/)
+  assert.match(tray, /this\.options\.restartAdmin\(\)/)
+  assert.ok(tray.indexOf('this.options.restart()') < tray.indexOf('this.options.restartAdmin()'))
+  assert.equal(tray.split('{ type: "separator" }').length - 1, 3)
+  // Localised administrator suffix: loaded from the plugin-written messages file.
+  assert.match(built.text, /const adminSuffix = \(id\)/)
+  assert.match(built.text, /EXTRA\.suffix/)
+  assert.match(built.text, /messages\.json/)
+  assert.equal(MESSAGES.suffix.zh, '（管理员）')
+  assert.equal(MESSAGES.suffix.en, ' (administrator)')
+  assert.equal(MESSAGES.uac.zh.startsWith('UAC'), true)
+  // UAC-off explanation and the sidebar badge hook.
+  assert.match(built.text, /UAC_TEXT = EXTRA\.uac/)
+  assert.match(built.text, /UAC is off; enable UAC and retry\./)
+  assert.match(built.text, /data-dsh-ad/)
+  assert.match(built.text, /did-finish-load/)
+  assert.match(built.text, /Start-Process -Verb RunAs/)
 })
 
 test('patching twice is a no-op', () => {
@@ -31,13 +54,13 @@ test('patching twice is a no-op', () => {
   assert.equal(twice.text, once.text)
 })
 
-test('a shell patched under the old plugin name still reads as patched', () => {
+test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const oldMarker = patched.replace(MARK, MARK_V1)
+  assert.equal(status(oldMarker), 'patched-v1')
+  assert.throws(() => buildPatch(oldMarker), /restore it first/u)
   const legacy = patched.replace(MARK, LEGACY_MARK)
-  assert.equal(status(legacy), 'patched')
-  assert.equal(status(`${legacy}\n${' '.repeat(MARK.length - LEGACY_MARK.length)}`), 'patched')
-  // The new build does not re-patch it.
-  assert.equal(buildPatch(`${legacy}\n${' '.repeat(MARK.length - LEGACY_MARK.length)}`).changed, false)
+  assert.equal(status(legacy), 'patched-v1')
 })
 
 test('unknown shell layouts are refused without producing text', () => {
