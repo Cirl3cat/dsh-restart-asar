@@ -17,6 +17,10 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - name: Syntax check
-        run: node --check index.js
+        run: |
+          node --check index.js
+          node --check lib/patch.js
+          node --check lib/asar.js
+          node --check lib/patcher.mjs
       - name: Unit tests
-        run: node --test test/patch.test.mjs test/patcher.test.mjs
+        run: npm test

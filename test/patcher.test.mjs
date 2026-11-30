@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
   backupsDirectory,
+  clean,
   listOriginals,
   pruneOriginals,
   restore,
@@ -308,6 +309,7 @@ for (const [version, marker, state] of [
   ['0.3.0', MARK_V2, 'patched-v2'],
   ['0.3.1', MARK_V3, 'patched-v3'],
   ['0.3.2', MARK_V4, 'patched-v4'],
+  ['0.3.3', MARK_V5, 'patched-v5'],
 ]) {
   test(`a ${version} patch is upgraded from its saved original`, () => {
     isolateState()
@@ -328,6 +330,32 @@ for (const [version, marker, state] of [
     }
   })
 }
+
+test('clean removes the generated helpers but keeps the saved originals', () => {
+  const state = isolateState()
+  const fixture = fixtureArchive(shellFixture())
+  try {
+    assert.equal(apply({ asar: fixture.asar }).ok, true)
+    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), true)
+    assert.equal(existsSync(join(state, 'messages.json')), true)
+    assert.equal(existsSync(backupsDirectory()), true)
+
+    const result = clean()
+    assert.equal(result.ok, true)
+    assert.equal(result.status, 'cleaned')
+    assert.equal(result.removed.includes('relaunch-admin.vbs'), true)
+    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), false)
+    assert.equal(existsSync(join(state, 'messages.json')), false)
+    assert.equal(existsSync(backupsDirectory()), true, 'saved originals stay unless requested')
+
+    const full = clean({ backups: true })
+    assert.equal(full.removed.includes('backups/'), true)
+    assert.equal(existsSync(backupsDirectory()), false)
+    assert.equal(status({ asar: fixture.asar }).restorable, false)
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 test('pruning keeps the newest originals and never the legacy pair', () => {
   const state = isolateState()

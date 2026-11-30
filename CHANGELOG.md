@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.4 — 2026-11-30
+
+### Changed
+
+- The `Admin` badge re-mounts through a `MutationObserver` on the sidebar instead of a 1 s polling loop, and shows a `DeepSeek Harness is running as administrator` tooltip on hover.
+- The shell patch marker moves to `rev6`; a `rev5` (or any older) shell is upgraded from its saved original on the next start.
+- A denied archive write (`EACCES`/`EPERM`, e.g. a `Program Files` install started without elevation) is reported with an actionable hint instead of the raw error.
+
+### Added
+
+- `node lib/patcher.mjs clean` removes the helpers and the run cache the plugin wrote into the state directory; `--backups` also deletes the saved originals.
+- A tag-triggered workflow publishes the GitHub release from the matching `CHANGELOG.md` section.
+
+### Docs
+
+- The README claimed the patch marker was `rev2` and listed only one legacy status; it now lists every value `status` / `apply` / `restore` / `clean` can return, and documents `clean` plus the `Program Files` permission case.
+
 ## 0.3.3 — 2026-11-30
 
 ### Changed

@@ -78,9 +78,10 @@
 * 位置：侧栏 `deepseek HARNESS` wordmark 右侧（跟随 logo 行的流式布局，拖动左栏宽度时正常）。
 * 样式：**13px 斜体**、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定。
 * 折叠成 56px 竖栏时随 wordmark 一起隐藏；点击徽章不会触发 logo 的「新会话」快捷方式。
+* 悬停会显示 `DeepSeek Harness is running as administrator` 提示（徽章在 shell 的 `aria-hidden` 品牌块里，屏幕阅读器读不到，这是给鼠标用户看的）。
 * 非管理员运行时不显示，也不做任何注入。
 
-实现方式：主进程在窗口 `did-finish-load` 后检查自身是否提权，是则 `insertCSS` + `executeJavaScript` 把徽章节点插进 logo 行；用定时检查处理侧栏重挂载（折叠/展开、语言切换）。该注入只对 Windows 桌面端生效，浏览器里的 `dsh web` 没有进程提权概念。
+实现方式：主进程在窗口 `did-finish-load` 后检查自身是否提权，是则 `insertCSS` + `executeJavaScript` 把徽章节点插进 logo 行；侧栏重渲染（折叠/展开、语言切换）由挂在侧栏上的 `MutationObserver` 触发重挂载，另有 5 秒兜底检查处理整个侧栏被替换的情况。该注入只对 Windows 桌面端生效，浏览器里的 `dsh web` 没有进程提权概念。
 
 ## 截图说明
 
@@ -104,7 +105,7 @@ DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单、系统�
 * **串行写入**：apply/restore 先取 `~/.dsh/dsh-restart-asar/patcher.lock`（带 PID，10 分钟无人认领即接管），写完 `fsync` 并回读校验摘要——两个 DSH 实例同时启动也不会交错写坏同一个 asar；
 * **幂等 + 失败即放弃**：已经是补丁状态只做只读检查；结构对不上（换了 DSH 版本或已被别的壳补丁改过）就一个字节都不写，只记日志。
 
-> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；0.2.x 的补丁会在下次启动时从它保存的原版自动升级到 0.3.0（原版丢失时才需要重装桌面端）。当前补丁标记为 `rev2`。
+> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev5` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev6`（原版丢失时才需要重装桌面端）。
 
 ## 安装
 
@@ -145,9 +146,30 @@ node lib/patcher.mjs apply --dry-run                     # 只验证能否安全
 node lib/patcher.mjs apply                               # 需要时打补丁（幂等、会写助手文件）
 node lib/patcher.mjs restore                             # 写回安装前的原始 main.js
 node lib/patcher.mjs restore --original <原始 main.js>   # 用指定的原版文件还原
+node lib/patcher.mjs clean                               # 删掉插件写的助手与缓存（保留原版备份）
+node lib/patcher.mjs clean --backups                     # 连保存的原版一起删（之后 restore 不再可用）
 ```
 
-加 `--json` 输出机器可读结果，加 `--asar <path>` 指定别的 `app.asar`。`status` 里的 `restorable` 表示「已保存的原版与当前壳的字节数对得上」，为 `false` 时 `restore` 会拒绝写入并说明原因。`status` 还可能返回 `patched-v1`（0.2.x 的旧补丁，等待升级）。
+加 `--json` 输出机器可读结果，加 `--asar <path>` 指定别的 `app.asar`。`status` 里的 `restorable` 表示「已保存的原版与当前壳的字节数对得上」，为 `false` 时 `restore` 会拒绝写入并说明原因。
+
+各命令可能返回的 `status`：
+
+| status | 命令 | 含义 |
+|---|---|---|
+| `patched` | status / apply | 当前壳带的就是本版本补丁 |
+| `patched-v1` … `patched-v5` | status | 旧版本补丁（0.2.x / 0.3.0 / 0.3.1 / 0.3.2 / 0.3.3），下次启动自动升级 |
+| `clean` | status / restore | 官方原版结构，没有补丁 |
+| `already` | apply | 已经是最新补丁，什么都没写 |
+| `dry-run` | apply `--dry-run` | 结构可以打补丁，但没有写盘 |
+| `restored` | restore | 已写回保存的原版 |
+| `cleaned` | clean | 已删除插件写的助手与缓存（`removed` 列出删了哪些） |
+| `missing` | status / apply / restore | 找不到 `app.asar`（不是打包的 Windows 桌面端） |
+| `unsupported` | 全部 | 壳结构对不上（换了 DSH 版本或别的补丁），一个字节都不会写 |
+| `write-failed` | apply / restore | 写盘失败；`EACCES`/`EPERM` 会提示用管理员身份启动一次 |
+| `verify-failed` | apply / restore | 写完回读校验失败，已回滚 |
+| `locked` | apply / restore | 另一个进程正持有 `patcher.lock` |
+| `original-missing` / `size-mismatch` / `no-backup` | restore | 没有可用的原版，见「卸载」 |
+
 
 默认路径按以下顺序解析：`--asar` → `DSH_DESKTOP_APP_ASAR` → `DSH_NODE_EXECUTABLE` 同级的 `resources/app.asar` → 本进程可执行文件同级的 `resources/app.asar` → `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` → `%ProgramFiles%\DeepSeek Harness\resources\app.asar`。
 
@@ -166,9 +188,12 @@ node lib/patcher.mjs restore --original <原始 main.js>   # 用指定的原版�
 
 ```bash
 node lib/patcher.mjs restore      # 先还原托盘与菜单
+node lib/patcher.mjs clean        # 再删插件写的助手、缓存与日志
 ```
 
-然后在插件管理器里移除本插件，最后退出并重开 DSH。若 `restore` 报 `no-backup`（没有与当前壳字节数匹配的原版）或 `size-mismatch`（桌面端已经升级过），重新安装官方桌面端即可；插件下次启动会重新保存一份原版。也可以先用 `restore --original <备份的 main.js>` 指定一份原版文件。
+然后在插件管理器里移除本插件，最后退出并重开 DSH。`clean` 默认保留保存的原版（之后想 `restore` 还用得上）；确定不再需要时用 `clean --backups` 连同 `backups/` 一起删除。
+
+若 `restore` 报 `no-backup`（没有与当前壳字节数匹配的原版）或 `size-mismatch`（桌面端已经升级过），重新安装官方桌面端即可；插件下次启动会重新保存一份原版。也可以先用 `restore --original <备份的 main.js>` 指定一份原版文件。
 
 ## 安全边界与限制
 
@@ -179,6 +204,7 @@ node lib/patcher.mjs restore      # 先还原托盘与菜单
 * **UAC 必须保持开启**才能把管理员重启成普通用户；关闭 UAC 时「重启」只提示。企业策略禁用 `runas` 动词时「重启（管理员）」无法提权。
 * 降权依赖 Explorer 正常运行；被替换/未运行的 shell 下会回落为保持当前权限。
 * 助手脚本由系统脚本宿主执行（VBScript / PowerShell），个别安全软件可能拦截；UAC 提示属于预期。默认的 VBS 路径需要 Windows Script Host 可用，不可用时会自动回落到 PowerShell。
+* 桌面端装在 `Program Files` 这类受保护目录、而 DSH 以普通权限运行时，写 `app.asar` 会被拒绝（`write-failed`）；用管理员身份启动一次 DSH 让插件完成打补丁即可。
 * 与其它直接改 `app.asar` 的工具可能冲突；`status` 显示 `unsupported` 时不要强行写入。
 
 ## 兼容性
@@ -194,12 +220,18 @@ node lib/patcher.mjs restore      # 先还原托盘与菜单
 ## 开发
 
 ```bash
-node --check index.js
-node --test test/patch.test.mjs test/patcher.test.mjs   # 纯文本补丁 + 合成 asar 的 apply/restore/升级（测试自带隔离的状态目录）
+npm test                         # 纯文本补丁 + 合成 asar 的 apply/restore/升级/clean（测试自带隔离的状态目录）
+node --check index.js lib/patch.js lib/asar.js lib/patcher.mjs
 node lib/patcher.mjs status --json
 ```
 
 `lib/patch.js` 是纯文本函数（无 IO），`lib/asar.js` 只做等长读写与摘要刷新，`lib/patcher.mjs` 是 CLI，`index.js` 是 Cordis 插件入口。
+
+**发布**：打 `v*` tag 并推送后，`.github/workflows/release.yml` 会自动从 `CHANGELOG.md` 取同名段落创建 GitHub Release；先写 CHANGELOG 再打 tag 即可。手工补发旧版本或 notes 需要重写时，用 `gh release create`。
+
+```bash
+git tag v0.3.5 && git push origin v0.3.5
+```
 
 ## English
 

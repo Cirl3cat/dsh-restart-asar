@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -42,10 +42,14 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   // UAC-off explanation and the sidebar badge hook.
   assert.match(built.text, /UAC_TEXT = EXTRA\.uac/)
   assert.match(built.text, /UAC is off; enable UAC and retry\./)
-  // Badge: 13px italic, still the inherited shell font, and no baseline nudge.
+  // Badge: 13px italic, still the inherited shell font, no baseline nudge,
+  // re-mounted through a sidebar observer instead of a 1 s poll.
   assert.match(built.text, /\[data-dsh-ad\]\{font-size:13px;font-style:italic/)
   assert.doesNotMatch(built.text, /top:\s*2px/, 'the badge keeps the brand row\'s natural centring')
   assert.doesNotMatch(built.text, /font-family/, 'the badge must inherit the shell font')
+  assert.match(built.text, /new MutationObserver\(a\)/)
+  assert.match(built.text, /s\.title="DeepSeek Harness is running as administrator"/)
+  assert.doesNotMatch(built.text, /setInterval\(a,1e3\)/, 'the 1 s polling loop is gone')
   assert.match(built.text, /did-finish-load/)
   // Administrator restart: elevated wscript first, PowerShell as the fallback.
   assert.match(built.text, /Start-Process -Verb RunAs/)
@@ -64,6 +68,8 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const rev5 = patched.replace(MARK, MARK_V5)
+  assert.equal(status(rev5), 'patched-v5')
   const rev4 = patched.replace(MARK, MARK_V4)
   assert.equal(status(rev4), 'patched-v4')
   const rev3 = patched.replace(MARK, MARK_V3)
@@ -74,6 +80,7 @@ test('an older patch is reported as upgradeable instead of patched', () => {
   assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev5), /restore it first/u)
   assert.throws(() => buildPatch(rev4), /restore it first/u)
   assert.throws(() => buildPatch(rev3), /restore it first/u)
   assert.throws(() => buildPatch(rev2), /restore it first/u)
