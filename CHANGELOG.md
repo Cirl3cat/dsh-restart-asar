@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.2 — 2026-11-30
+
+### Changed
+
+- The `Admin` badge is **13px italic** now, and its baseline sits on the wordmark's: the sidebar row centres the label instead of baseline-aligning it, which left the label about 2 px high. It still inherits the shell font, so the look follows the app's own typography.
+
+### Fixed
+
+- A 0.3.1 shell patch (`rev3`) is upgraded from its saved original on the next start instead of being reported as an unsupported shell layout.
+
 ## 0.3.1 — 2026-11-30
 
 ### Changed

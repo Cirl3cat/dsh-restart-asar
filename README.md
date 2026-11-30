@@ -60,7 +60,7 @@
 应用以管理员运行时：
 
 * 位置：侧栏 `deepseek HARNESS` wordmark 右侧（跟随 logo 行的流式布局，拖动左栏宽度时正常）。
-* 样式：**12px**（比左侧工作区名称小一号）、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定。
+* 样式：**13px 斜体**、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定；下缘与 wordmark 基线对齐（logo 行是居中而非基线对齐，所以补了一个固定偏移）。
 * 折叠成 56px 竖栏时随 wordmark 一起隐藏；点击徽章不会触发 logo 的「新会话」快捷方式。
 * 非管理员运行时不显示，也不做任何注入。
 
@@ -191,7 +191,7 @@ node lib/patcher.mjs status --json
 
 * **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the restart is handed to Explorer's medium-integrity token; if UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting.
 * **Restart as administrator** (`重启（管理员）`) always cold-starts the app **elevated**, asking for UAC consent when the current process is not elevated.
-* While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (12px, theme secondary colour, hidden in the collapsed rail).
+* While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (13px italic, theme secondary colour, baseline-aligned with the wordmark, hidden in the collapsed rail).
 
 A real cold restart: the shell's own quit path (Host shutdown, tray disposal) followed by a fresh process, with a small helper waiting for the single-instance lock to clear. The patch is byte-length preserving (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory) and re-applied on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
 

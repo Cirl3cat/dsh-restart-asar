@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -331,6 +331,25 @@ test('a 0.3.0 patch is upgraded from its saved original', () => {
     const rev2 = Buffer.from(`${MARK_V2}\n${shellFixture()}`, 'utf8').subarray(0, stockBytes).toString('utf8')
     writeFileSync(fixture.asar, packAsar(rev2))
     assert.equal(status({ asar: fixture.asar }).status, 'patched-v2')
+    const result = apply({ asar: fixture.asar })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.status, 'patched')
+    assert.match(result.note, /upgraded/u)
+    assert.equal(status({ asar: fixture.asar }).status, 'patched')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('a 0.3.1 patch is upgraded from its saved original', () => {
+  isolateState()
+  const fixture = fixtureArchive(shellFixture())
+  try {
+    assert.equal(apply({ asar: fixture.asar }).ok, true)
+    const stockBytes = Buffer.byteLength(shellFixture(), 'utf8')
+    const rev3 = Buffer.from(`${MARK_V3}\n${shellFixture()}`, 'utf8').subarray(0, stockBytes).toString('utf8')
+    writeFileSync(fixture.asar, packAsar(rev3))
+    assert.equal(status({ asar: fixture.asar }).status, 'patched-v3')
     const result = apply({ asar: fixture.asar })
     assert.equal(result.ok, true, result.message)
     assert.equal(result.status, 'patched')
