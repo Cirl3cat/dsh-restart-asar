@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.3 — 2026-11-30
+
+### Changed
+
+- The `Admin` badge keeps the brand row's natural placement again: the fixed baseline offset from 0.3.2 is gone, while the 13px italic styling stays.
+
 ## 0.3.2 — 2026-11-30
 
 ### Changed

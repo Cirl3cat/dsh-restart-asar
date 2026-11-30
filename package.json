@@ -1,6 +1,6 @@
 ﻿{
   "name": "dsh-restart-asar",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Restart entries for the DeepSeek Harness desktop shell, added by a byte-length-preserving app.asar patch: Restart (always standard user) and Restart as administrator in the Windows caption menu and system tray, plus an Admin badge while the app runs elevated.",
   "icon": "icon.svg",
   "type": "module",
