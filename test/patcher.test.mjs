@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -123,7 +123,13 @@ test('apply patches in place, keeps the archive size, and updates the digest', (
     assert.equal(apply({ asar: fixture.asar }).status, 'already')
     // The shell-side relaunch helpers are written next to the saved original.
     assert.equal(existsSync(join(state, 'relaunch-normal.vbs')), true)
+    assert.equal(existsSync(join(state, 'relaunch-admin.vbs')), true)
     assert.equal(existsSync(join(state, 'relaunch-admin.ps1')), true)
+    const adminVbs = readFileSync(join(state, 'relaunch-admin.vbs'), 'utf16le')
+    assert.match(adminVbs, /relaunch-admin\.started/u)
+    assert.match(adminVbs, /WScript\.Sleep/u)
+    const normalVbs = readFileSync(join(state, 'relaunch-normal.vbs'), 'utf16le')
+    assert.equal(normalVbs.includes('relaunch-admin.started'), false)
     const helper = readFileSync(join(state, 'relaunch-admin.ps1'), 'utf16le')
     assert.match(helper, /Get-Process -Name '/u)
     assert.match(helper, /Start-Process '/u)
@@ -306,6 +312,25 @@ test('a 0.2.x patch is upgraded from its saved original', () => {
     const v1 = Buffer.from(`${MARK_V1}\n${shellFixture()}`, 'utf8').subarray(0, stockBytes).toString('utf8')
     writeFileSync(fixture.asar, packAsar(v1))
     assert.equal(status({ asar: fixture.asar }).status, 'patched-v1')
+    const result = apply({ asar: fixture.asar })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(result.status, 'patched')
+    assert.match(result.note, /upgraded/u)
+    assert.equal(status({ asar: fixture.asar }).status, 'patched')
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('a 0.3.0 patch is upgraded from its saved original', () => {
+  isolateState()
+  const fixture = fixtureArchive(shellFixture())
+  try {
+    assert.equal(apply({ asar: fixture.asar }).ok, true)
+    const stockBytes = Buffer.byteLength(shellFixture(), 'utf8')
+    const rev2 = Buffer.from(`${MARK_V2}\n${shellFixture()}`, 'utf8').subarray(0, stockBytes).toString('utf8')
+    writeFileSync(fixture.asar, packAsar(rev2))
+    assert.equal(status({ asar: fixture.asar }).status, 'patched-v2')
     const result = apply({ asar: fixture.asar })
     assert.equal(result.ok, true, result.message)
     assert.equal(result.status, 'patched')

@@ -50,7 +50,8 @@
 说明：
 
 * **降权**没有系统 API，标准做法是借 Explorer（始终是 Medium）代启一个新进程；本插件在 `%USERPROFILE%\.dsh\dsh-restart-asar\` 下写一个 `relaunch-normal.vbs`，由 Explorer 以普通令牌运行，它等旧进程退出后再启动 DSH。
-* **升权**走 `Start-Process -Verb RunAs`（UAC 无法绕过），对应 `relaunch-admin.ps1`，同样等旧进程退出后再启动。
+* **升权**走 `Start-Process -Verb RunAs`（UAC 无法绕过），默认启动**提升后的 `wscript.exe` + `relaunch-admin.vbs`**（GUI 子系统，不会闪控制台窗口），它同样等旧进程退出后再启动 DSH。
+* 升权助手就绪后会写一个 `relaunch-admin.started` 标记；主进程在 1.5 秒内看不到标记（或 `wscript.exe` 不存在）就自动回落到 `relaunch-admin.ps1`（PowerShell 路径）。UAC 被拒绝时不会重启、也不会换第二条路径再弹一次。
 * 两个助手都必须等旧进程退出，因为桌面端持有单实例锁：旧进程还在时新进程只会聚焦旧窗口然后自己退出。
 * 关闭 UAC 时，管理员账户下所有进程（包括 Explorer）都是 High，**不存在** Medium 令牌，所以「重启」只能提示而无法降权。提示框使用与 DSH 相同风格的原生对话框，文案按应用语言本地化。
 
@@ -59,7 +60,7 @@
 应用以管理员运行时：
 
 * 位置：侧栏 `deepseek HARNESS` wordmark 右侧（跟随 logo 行的流式布局，拖动左栏宽度时正常）。
-* 样式：14px（与左侧工作区名称同字号）、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定。
+* 样式：**12px**（比左侧工作区名称小一号）、继承主题字体、`--dsw-alias-label-secondary` 次要文字色 —— 深色、浅色和各种皮肤下都由主题 token 决定。
 * 折叠成 56px 竖栏时随 wordmark 一起隐藏；点击徽章不会触发 logo 的「新会话」快捷方式。
 * 非管理员运行时不显示，也不做任何注入。
 
@@ -139,7 +140,8 @@ node lib/patcher.mjs restore --original <原始 main.js>   # 用指定的原版�
 | 文件 | 用途 |
 |---|---|
 | `relaunch-normal.vbs` | 由 Explorer 以普通权限运行，等旧进程退出后启动 DSH（降权） |
-| `relaunch-admin.ps1` | 由 `Start-Process -Verb RunAs` 以管理员运行，等旧进程退出后启动 DSH（升权） |
+| `relaunch-admin.vbs` | 由提升后的 `wscript.exe` 运行，等旧进程退出后启动 DSH（升权，默认路径）；启动后写 `relaunch-admin.started` 标记 |
+| `relaunch-admin.ps1` | 升权的回落路径：`wscript.exe` 不存在或 VBS 未按时报告时使用 |
 | `messages.json` | 补丁用到的 8 语言文案（「管理员」后缀、UAC 提示）；缺失时回落为英文 |
 
 状态目录可用 `DSH_RESTART_ASAR_HOME` 覆盖（旧的 `DSH_RESTART_HOME` 仍兼容），但注意：**补丁里的助手路径写死为默认目录**，覆盖后跨权限重启会回落为普通 `relaunch()`，菜单与徽章不受影响。
@@ -160,7 +162,7 @@ node lib/patcher.mjs restore      # 先还原托盘与菜单
 * 需要重启一次才能看到新菜单与徽章（主进程代码只在启动时读取）。
 * **UAC 必须保持开启**才能把管理员重启成普通用户；关闭 UAC 时「重启」只提示。企业策略禁用 `runas` 动词时「重启（管理员）」无法提权。
 * 降权依赖 Explorer 正常运行；被替换/未运行的 shell 下会回落为保持当前权限。
-* 助手脚本由系统脚本宿主执行（VBScript / PowerShell），个别安全软件可能拦截；UAC 提示属于预期。
+* 助手脚本由系统脚本宿主执行（VBScript / PowerShell），个别安全软件可能拦截；UAC 提示属于预期。默认的 VBS 路径需要 Windows Script Host 可用，不可用时会自动回落到 PowerShell。
 * 与其它直接改 `app.asar` 的工具可能冲突；`status` 显示 `unsupported` 时不要强行写入。
 
 ## 兼容性
@@ -189,7 +191,7 @@ node lib/patcher.mjs status --json
 
 * **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the restart is handed to Explorer's medium-integrity token; if UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting.
 * **Restart as administrator** (`重启（管理员）`) always cold-starts the app **elevated**, asking for UAC consent when the current process is not elevated.
-* While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (14px, theme secondary colour, hidden in the collapsed rail).
+* While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (12px, theme secondary colour, hidden in the collapsed rail).
 
 A real cold restart: the shell's own quit path (Host shutdown, tray disposal) followed by a fresh process, with a small helper waiting for the single-instance lock to clear. The patch is byte-length preserving (region-comment slack, trailing spaces, refreshed SHA-256 in the asar directory) and re-applied on every Host start, so desktop updates self-heal after one extra launch. `node lib/patcher.mjs restore` writes the saved original back.
 

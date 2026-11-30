@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -42,9 +42,14 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   // UAC-off explanation and the sidebar badge hook.
   assert.match(built.text, /UAC_TEXT = EXTRA\.uac/)
   assert.match(built.text, /UAC is off; enable UAC and retry\./)
-  assert.match(built.text, /data-dsh-ad/)
+  assert.match(built.text, /\[data-dsh-ad\]\{font-size:12px/)
   assert.match(built.text, /did-finish-load/)
+  // Administrator restart: elevated wscript first, PowerShell as the fallback.
   assert.match(built.text, /Start-Process -Verb RunAs/)
+  assert.match(built.text, /relaunch-admin\.vbs/)
+  assert.match(built.text, /relaunch-admin\.started/)
+  assert.match(built.text, /wscript\.exe/)
+  assert.match(built.text, /relaunch-admin\.ps1/)
 })
 
 test('patching twice is a no-op', () => {
@@ -56,11 +61,14 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
-  const oldMarker = patched.replace(MARK, MARK_V1)
-  assert.equal(status(oldMarker), 'patched-v1')
-  assert.throws(() => buildPatch(oldMarker), /restore it first/u)
+  const rev2 = patched.replace(MARK, MARK_V2)
+  assert.equal(status(rev2), 'patched-v2')
+  const rev1 = patched.replace(MARK, MARK_V1)
+  assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev2), /restore it first/u)
+  assert.throws(() => buildPatch(rev1), /restore it first/u)
 })
 
 test('unknown shell layouts are refused without producing text', () => {

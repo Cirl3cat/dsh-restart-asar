@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.1 — 2026-11-30
+
+### Changed
+
+- **Administrator restart** now raises an elevated `wscript.exe` running a VBS helper (GUI subsystem) instead of an elevated PowerShell, so no console window flashes while the old process quits.
+- The helper reports that it really started through a `relaunch-admin.started` marker; if `wscript.exe` is missing or the marker does not appear within 1.5 s (Windows Script Host disabled or blocked), the restart falls back to the PowerShell helper automatically. A cancelled UAC prompt still aborts without a second prompt.
+- The `Admin` badge is now **12px** (was 14px); everything else about it is unchanged.
+
+### Fixed
+
+- The transient PowerShell console window during an administrator restart (`-WindowStyle Hidden` is applied only after the console exists).
+
 ## 0.3.0 — 2026-11-30
 
 ### Added
