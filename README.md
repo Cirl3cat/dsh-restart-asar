@@ -132,6 +132,10 @@ git pull        # 或在插件页重新安装
 
 然后完全退出并重开 DSH。想知道自己装的是哪一版，看 `package.json` 的 `version`，或对比 [Releases](https://github.com/Cirl3cat/dsh-restart-asar/releases) 页的最新 tag。
 
+## 版本历史
+
+正式版本与内部开发快照的划分、以及 0.3.1–0.3.5 的归档说明见 [docs/version-history.md](docs/version-history.md)。0.3.1–0.3.5 只保留 `snapshot/` 或 `archive/` tag，不再挂 GitHub Release。
+
 ## 桌面端升级之后
 
 升级会把 `resources/app.asar` 整个换掉，补丁随之消失。插件**每次启动都会检查**：发现 `main.js` 是干净的官方结构就自动重打一次，所以升级后同样是「第一次启动重打、第二次启动显示菜单」；如果新版本结构变了，插件跳过并写日志，不会把客户端改坏。
