@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.7 — 2026-12-01
+
+### 中文
+
+#### 修复
+
+- **降权重启后会留下一个关不掉的 PowerShell 窗口。** 0.3.6 的计划任务助手用 `Start-Process` 直接启动 app，app 会附着到助手的控制台：助手退出后窗口仍被顶住，关掉它 DSH 跟着退出。现在普通权限方向改由 `explorer.exe` 启动 app（父进程没有控制台），助手退出后窗口立刻关闭；提权方向不变。
+- 壳补丁标记升到 `rev9`；`rev1`–`rev8` 的壳会在下次启动时从保存的原版升级。
+
+#### 变更
+
+- `restore` 接受 `rev1`–`rev9`。
+
+### English
+
+#### Fixed
+
+- **A PowerShell window stayed open after a de-elevating restart.** The 0.3.6 scheduled task started the app directly, so the app attached to the helper's console: the window outlived the helper and closing it killed DSH. The standard-user direction now starts the app through `explorer.exe` (no console in the parent chain), so the window closes as soon as the helper exits. The administrator direction is unchanged.
+- The shell patch marker moves to `rev9`; a `rev1`–`rev8` shell is upgraded from its saved original on the next start.
+
+#### Changed
+
+- `restore` accepts `rev1`–`rev9`.
+
 ## 0.3.6 — 2026-11-30
 
 ### 中文

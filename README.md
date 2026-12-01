@@ -65,7 +65,7 @@
 
 说明：
 
-* **降权没有系统 API**：提升后的进程无法把自己的子进程降回 Medium，而「让 `explorer.exe` 代开脚本」这条常见技巧在提升态下实测**根本不执行**——它既不降权也不报错，应用退出后就不再回来。0.3.6 起仍然用**一次性计划任务**：主进程通过 Task Scheduler COM 注册一个「交互式令牌 + 最低权限」的任务，动作是 `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand <内联脚本>`，`Run` 之后立刻删除任务；任务以当前用户的普通令牌运行，内联脚本等旧进程退出后再启动 DSH。**不落盘任何助手文件、不依赖 Windows Script Host**；代价是降权时任务宿主的控制台窗口会闪一下（0.3.5 及更早用 `wscript.exe` 跑 VBS，完全不闪）。
+* **降权没有系统 API**：提升后的进程无法把自己的子进程降回 Medium；「把脚本交给 `explorer.exe` 代开」这条常见技巧在**提权态**下实测根本不执行（0.3.5 试过，既不降权也不报错）。0.3.7 仍用**一次性计划任务**：主进程通过 Task Scheduler COM 注册一个「交互式令牌 + 最低权限」的任务，动作是 `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand <内联脚本>`，`Run` 之后立刻删除任务；任务以当前用户的普通令牌运行，内联脚本等旧进程退出后**通过 `explorer.exe` 启动 DSH**。不能在任务里直接 `Start-Process`：DSH 会附着到助手的控制台，助手退出后窗口被顶住，关掉它 DSH 一起退出（0.3.6 的问题）。**不落盘任何助手文件、不依赖 Windows Script Host**；代价是降权时任务宿主的控制台窗口仍可能闪一下（0.3.5 及更早用 `wscript.exe` 跑 VBS，完全不闪）。
 * **升权**走 `Start-Process -Verb RunAs`（UAC 无法绕过），被提升的是一个隐藏的 PowerShell（`-EncodedCommand` 内联脚本，不落盘），它等旧进程退出后再启动 DSH。UAC 被拒绝时不会重启。
 * 两个启动器都必须等旧进程退出，因为桌面端持有单实例锁：旧进程还在时新进程只会聚焦旧窗口然后自己退出。两个方向都在**按下按钮时**用 `process.execPath` 取真实可执行文件，所以装在自定义目录、或安装文件夹没按 exe 命名也能正常重启。
 * 关闭 UAC 时，管理员账户下所有进程都是 High，**不存在** Medium 令牌，所以「重启」只能提示而无法降权。提示框使用与 DSH 相同风格的原生对话框，文案按应用语言本地化。
@@ -105,7 +105,7 @@ DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单、系统�
 * **串行写入**：apply/restore 先取 `~/.dsh/dsh-restart-asar/patcher.lock`（带 PID，10 分钟无人认领即接管），写完 `fsync` 并回读校验摘要——两个 DSH 实例同时启动也不会交错写坏同一个 asar；
 * **幂等 + 失败即放弃**：已经是补丁状态只做只读检查；结构对不上（换了 DSH 版本或已被别的壳补丁改过）就一个字节都不写，只记日志。
 
-> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev7` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev8`（原版丢失时才需要重装桌面端）。
+> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev8` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev9`（原版丢失时才需要重装桌面端）。
 
 ## 安装
 
@@ -242,7 +242,7 @@ git tag v0.3.6 && git push origin v0.3.6
 
 `dsh-restart-asar` adds two restart entries to the DeepSeek Harness **desktop** app on Windows:
 
-* **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the shell registers a one-shot Task Scheduler entry whose action is a hidden `powershell.exe` with an inline `-EncodedCommand` script (no helper file, no Windows Script Host): the task runs with the interactive (unelevated) token, waits for the old process to exit, then starts `process.execPath`. If UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting. Handing a script to Explorer does not work from an elevated process — it silently opens nothing — so a scheduled task is used.
+* **Restart** (`重启`) always cold-starts the app as a **standard user**. If the current process is elevated, the shell registers a one-shot Task Scheduler entry whose action is a hidden `powershell.exe` with an inline `-EncodedCommand` script (no helper file, no Windows Script Host): the task runs with the interactive (unelevated) token, waits for the old process to exit, then starts the app through `explorer.exe`. The app must not be started directly from the helper: it attaches to the helper's console, so that window would outlive the helper and closing it would kill the app (the 0.3.6 bug). Handing a script to Explorer from an **elevated** process does not work — it silently opens nothing — which is why the scheduled task exists. If UAC is disabled, Windows cannot de-elevate and the action explains that instead of restarting.
 * **Restart as administrator** (`重启（管理员）`) always cold-starts the app **elevated**, asking for UAC consent when the current process is not elevated.
 * While the app runs elevated, a small `Admin` label appears right of the sidebar wordmark (13px italic, theme secondary colour, hidden in the collapsed rail).
 
