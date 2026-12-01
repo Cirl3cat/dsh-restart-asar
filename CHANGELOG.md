@@ -34,6 +34,8 @@ All notable changes to this project are documented here.
 
 ## 0.3.5 — 2026-11-30
 
+> 归档版本：VBS 降权的最后一版，未保留正式 Release（tag：`archive/0.3.5`）；可用版本见 0.3.6，缘由见 [版本历史](docs/version-history.md)。
+
 ### 中文
 
 #### 修复
@@ -66,6 +68,8 @@ All notable changes to this project are documented here.
 
 ## 0.3.4 — 2026-11-30
 
+> 内部开发快照，未作为正式版本发布（tag：`snapshot/0.3.4`）；缘由见 [版本历史](docs/version-history.md)。
+
 ### Changed
 
 - The `Admin` badge re-mounts through a `MutationObserver` on the sidebar instead of a 1 s polling loop, and shows a `DeepSeek Harness is running as administrator` tooltip on hover.
@@ -83,11 +87,15 @@ All notable changes to this project are documented here.
 
 ## 0.3.3 — 2026-11-30
 
+> 内部开发快照，未作为正式版本发布（tag：`snapshot/0.3.3`）；缘由见 [版本历史](docs/version-history.md)。
+
 ### Changed
 
 - The `Admin` badge keeps the brand row's natural placement again: the fixed baseline offset from 0.3.2 is gone, while the 13px italic styling stays.
 
 ## 0.3.2 — 2026-11-30
+
+> 内部开发快照，未打 tag、未发布；缘由见 [版本历史](docs/version-history.md)。
 
 ### Changed
 
@@ -98,6 +106,8 @@ All notable changes to this project are documented here.
 - A 0.3.1 shell patch (`rev3`) is upgraded from its saved original on the next start instead of being reported as an unsupported shell layout.
 
 ## 0.3.1 — 2026-11-30
+
+> 内部开发快照，未作为正式版本发布（tag：`snapshot/0.3.1`）；缘由见 [版本历史](docs/version-history.md)。
 
 ### Changed
 
