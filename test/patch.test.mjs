@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MARK_V9, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -68,6 +68,7 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   // Both directions relaunch the process that is actually running, never a path
   // derived from the install folder name.
   assert.match(built.text, /const exe = process\.execPath;/)
+  assert.match(built.text, /const name = psLiteral\(basename\(exe\)\.replace\(\/\\\.exe\$\/iu, ""\)\);/)
   assert.match(built.text, /"explorer\.exe "\) \+ psLiteral\(exe\)/)
   // Administrator restart: one inline elevated PowerShell, no helper files.
   assert.match(built.text, /Start-Process -Verb RunAs/)
@@ -88,6 +89,8 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const rev9 = patched.replace(MARK, MARK_V9)
+  assert.equal(status(rev9), 'patched-v9')
   const rev8 = patched.replace(MARK, MARK_V8)
   assert.equal(status(rev8), 'patched-v8')
   const rev7 = patched.replace(MARK, MARK_V7)
@@ -106,6 +109,7 @@ test('an older patch is reported as upgradeable instead of patched', () => {
   assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev9), /restore it first/u)
   assert.throws(() => buildPatch(rev8), /restore it first/u)
   assert.throws(() => buildPatch(rev7), /restore it first/u)
   assert.throws(() => buildPatch(rev6), /restore it first/u)

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MARK_V9, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -307,6 +307,7 @@ for (const [version, marker, state] of [
   ['0.3.4', MARK_V6, 'patched-v6'],
   ['0.3.5', MARK_V7, 'patched-v7'],
   ['0.3.6', MARK_V8, 'patched-v8'],
+  ['0.3.7 rev9', MARK_V9, 'patched-v9'],
 ]) {
   test(`a ${version} patch is upgraded from its saved original`, () => {
     isolateState()
@@ -327,6 +328,22 @@ for (const [version, marker, state] of [
     }
   })
 }
+
+test('a patched shell rewrites messages.json on the next apply after clean', () => {
+  const state = isolateState()
+  const fixture = fixtureArchive(shellFixture())
+  try {
+    assert.equal(apply({ asar: fixture.asar }).ok, true)
+    assert.equal(clean().ok, true)
+    assert.equal(existsSync(join(state, 'messages.json')), false)
+    const again = apply({ asar: fixture.asar })
+    assert.equal(again.ok, true)
+    assert.equal(again.status, 'already')
+    assert.equal(existsSync(join(state, 'messages.json')), true)
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 test('clean removes the generated helpers but keeps the saved originals', () => {
   const state = isolateState()

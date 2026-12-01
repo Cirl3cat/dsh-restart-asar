@@ -9,22 +9,24 @@ All notable changes to this project are documented here.
 #### 修复
 
 - **降权重启后会留下一个关不掉的 PowerShell 窗口。** 0.3.6 的计划任务助手用 `Start-Process` 直接启动 app，app 会附着到助手的控制台：助手退出后窗口仍被顶住，关掉它 DSH 跟着退出。现在普通权限方向改由 `explorer.exe` 启动 app（父进程没有控制台），助手退出后窗口立刻关闭；提权方向不变。
-- 壳补丁标记升到 `rev9`；`rev1`–`rev8` 的壳会在下次启动时从保存的原版升级。
+- **重命名过 exe 时重启会静默失败。** 等待循环原先用 `basename(exe, ".exe")` 取进程名：`.EXE` / `.Exe` 不会被去掉（Node 的扩展名匹配大小写敏感），名字里的单引号也没转义，结果循环立即退出、新实例被单实例锁挡掉，表现为「重启后应用没起来」。现在进程名先忽略大小写去掉 `.exe`，再用 `psLiteral` 转义后传给 `Get-Process -Name`。
+- 壳补丁标记升到 `rev10`；`rev1`–`rev9` 的壳会在下次启动时从保存的原版升级。
 
 #### 变更
 
-- `restore` 接受 `rev1`–`rev9`。
+- `restore` 接受 `rev1`–`rev10`。
 
 ### English
 
 #### Fixed
 
 - **A PowerShell window stayed open after a de-elevating restart.** The 0.3.6 scheduled task started the app directly, so the app attached to the helper's console: the window outlived the helper and closing it killed DSH. The standard-user direction now starts the app through `explorer.exe` (no console in the parent chain), so the window closes as soon as the helper exits. The administrator direction is unchanged.
-- The shell patch marker moves to `rev9`; a `rev1`–`rev8` shell is upgraded from its saved original on the next start.
+- **A renamed executable made the restart fail silently.** The wait loop derived the process name with `basename(exe, ".exe")`, which keeps an uppercase `.EXE` / `.Exe` (Node matches the extension case-sensitively) and did not escape a quote in the name, so the loop exited at once, the new instance lost the single-instance race and the app stayed closed. The name now strips `.exe` case-insensitively and is escaped with `psLiteral` before `Get-Process -Name`.
+- The shell patch marker moves to `rev10`; a `rev1`–`rev9` shell is upgraded from its saved original on the next start.
 
 #### Changed
 
-- `restore` accepts `rev1`–`rev9`.
+- `restore` accepts `rev1`–`rev10`.
 
 ## 0.3.6 — 2026-11-30
 

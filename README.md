@@ -105,7 +105,7 @@ DSH 插件运行在 Host 子进程（Cordis），而「应用」菜单、系统�
 * **串行写入**：apply/restore 先取 `~/.dsh/dsh-restart-asar/patcher.lock`（带 PID，10 分钟无人认领即接管），写完 `fsync` 并回读校验摘要——两个 DSH 实例同时启动也不会交错写坏同一个 asar；
 * **幂等 + 失败即放弃**：已经是补丁状态只做只读检查；结构对不上（换了 DSH 版本或已被别的壳补丁改过）就一个字节都不写，只记日志。
 
-> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev8` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev9`（原版丢失时才需要重装桌面端）。
+> 0.1.x 写入的标记是 `dsh-restart: shell patch`，0.2.x 是 `dsh-restart-asar: shell patch`，两者都会被识别为「旧补丁」并可 `restore`；`rev1`–`rev9` 的补丁都会在下次启动时从它保存的原版自动升级到当前标记 `rev10`（原版丢失时才需要重装桌面端）。
 
 ## 安装
 
