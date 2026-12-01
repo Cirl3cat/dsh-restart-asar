@@ -230,7 +230,7 @@ node lib/patcher.mjs status --json
 
 `lib/patch.js` 是纯文本函数（无 IO），`lib/asar.js` 只做等长读写与摘要刷新，`lib/patcher.mjs` 是 CLI，`index.js` 是 Cordis 插件入口。
 
-**发布**：打 `v*` tag 并推送后，`.github/workflows/release.yml` 会自动从 `CHANGELOG.md` 取同名段落创建 GitHub Release；先写 CHANGELOG 再打 tag 即可。手工补发旧版本或 notes 需要重写时，用 `gh release create`。
+**分支与发布**：`main` 受保护（ruleset `protect-main`），只能通过短命分支 + PR 合入（只允许 squash），`test (20)` / `test (22)` / `test (24)` 全绿才能合并；不要直接 push。发布时先把 CHANGELOG 随 PR 合入 `main`，再在 `main` 上打 `v*` tag 并推送：`.github/workflows/release.yml` 会自动从 `CHANGELOG.md` 取同名段落创建 GitHub Release。`v*` tag 也受保护（ruleset `protect-release-tags`），不能移动或删除；内部快照与归档用 `snapshot/*`、`archive/*` tag，不会触发 Release。手工补发旧版本或重写 notes 时才用 `gh release create`。
 
 Release 正文**中英双文**（同一段里先中文、后 `### English`），发布说明以 `CHANGELOG.md` 该版本段为唯一来源。注意编码：工作流跑在 ubuntu 上直接读 UTF-8，本地补发时也必须用 UTF-8 写 notes 文件（Node `writeFileSync` 或 `.NET UTF8Encoding($false)`），**不要**用 PowerShell 5.1 的 `Out-File` / `Set-Content` 默认编码——那会把中文变成乱码（0.3.0 的 release 就这么坏过）。
 
