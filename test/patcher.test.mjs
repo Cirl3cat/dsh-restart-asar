@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { readArchive, readMain } from '../lib/asar.js'
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MESSAGES, buildPatch } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MESSAGES, buildPatch } from '../lib/patch.js'
 import {
   acquireLock,
   apply,
@@ -306,6 +306,7 @@ for (const [version, marker, state] of [
   ['0.3.3', MARK_V5, 'patched-v5'],
   ['0.3.4', MARK_V6, 'patched-v6'],
   ['0.3.5', MARK_V7, 'patched-v7'],
+  ['0.3.6', MARK_V8, 'patched-v8'],
 ]) {
   test(`a ${version} patch is upgraded from its saved original`, () => {
     isolateState()

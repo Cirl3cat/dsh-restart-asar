@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
+import { LEGACY_MARK, MARK, MARK_V1, MARK_V2, MARK_V3, MARK_V4, MARK_V5, MARK_V6, MARK_V7, MARK_V8, MESSAGES, buildPatch, status, trimRegionMarkers, validatePatched } from '../lib/patch.js'
 import { shellFixture, unknownFixture } from './fixture.mjs'
 
 test('stock fixture is recognised as clean', () => {
@@ -52,11 +52,13 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   assert.doesNotMatch(built.text, /setInterval\(a,1e3\)/, 'the 1 s polling loop is gone')
   assert.match(built.text, /did-finish-load/)
   // Standard-user restart: a one-shot scheduled task runs an inline PowerShell
-  // with the interactive token. Explorer is never asked to open anything: an
-  // elevated process cannot hand off to the medium-integrity shell, and the
-  // older wscript + VBS helper baked the install path into a file, which broke
-  // on machines whose install folder is not named after the exe.
-  assert.doesNotMatch(built.text, /explorer\.exe/)
+  // with the interactive token. The helper starts the app through explorer.exe:
+  // the app attaches to its parent's console for its log output, so a
+  // helper-created app would keep that console window alive and closing it
+  // would kill the app. The older wscript + VBS helper baked the install path
+  // into a file, which broke on machines whose install folder is not named
+  // after the exe.
+  assert.match(built.text, /\(mode === "admin" \? "Start-Process " : "explorer\.exe "\)/)
   assert.match(built.text, /RegisterTaskDefinition/)
   assert.match(built.text, /Principal\.LogonType=3/)
   assert.match(built.text, /WindowsPowerShell/)
@@ -66,7 +68,7 @@ test('buildPatch inserts both entries, keeps the byte length, and validates', ()
   // Both directions relaunch the process that is actually running, never a path
   // derived from the install folder name.
   assert.match(built.text, /const exe = process\.execPath;/)
-  assert.match(built.text, /Start-Process " \+ psLiteral\(exe\)/)
+  assert.match(built.text, /"explorer\.exe "\) \+ psLiteral\(exe\)/)
   // Administrator restart: one inline elevated PowerShell, no helper files.
   assert.match(built.text, /Start-Process -Verb RunAs/)
   assert.match(built.text, /-EncodedCommand/)
@@ -86,6 +88,8 @@ test('patching twice is a no-op', () => {
 
 test('an older patch is reported as upgradeable instead of patched', () => {
   const patched = buildPatch(shellFixture()).text
+  const rev8 = patched.replace(MARK, MARK_V8)
+  assert.equal(status(rev8), 'patched-v8')
   const rev7 = patched.replace(MARK, MARK_V7)
   assert.equal(status(rev7), 'patched-v7')
   const rev6 = patched.replace(MARK, MARK_V6)
@@ -102,6 +106,7 @@ test('an older patch is reported as upgradeable instead of patched', () => {
   assert.equal(status(rev1), 'patched-v1')
   const legacy = patched.replace(MARK, LEGACY_MARK)
   assert.equal(status(legacy), 'patched-v1')
+  assert.throws(() => buildPatch(rev8), /restore it first/u)
   assert.throws(() => buildPatch(rev7), /restore it first/u)
   assert.throws(() => buildPatch(rev6), /restore it first/u)
   assert.throws(() => buildPatch(rev5), /restore it first/u)
