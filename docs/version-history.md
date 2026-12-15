@@ -13,7 +13,8 @@
 | 0.3.3 | 内部快照 | `snapshot/0.3.3` | 徽章回到品牌行的自然基线 |
 | 0.3.4 | 内部快照 | `snapshot/0.3.4` | MutationObserver + `clean`；BOM 导致插件从未加载 |
 | 0.3.5 | 归档 | `archive/0.3.5` | 最后一版 VBS 降权；安装目录名与 exe 不同名时报 80070002 |
-| 0.3.6 | 正式（当前推荐） | `v0.3.6` | 内联 PowerShell 降权，删除 VBS |
+| 0.3.6 | 正式 | `v0.3.6` | 内联 PowerShell 降权，删除 VBS |
+| 0.3.7 | 正式（当前推荐） | `v0.3.7` | 降权方向经 `explorer.exe` 启动，消除残留 PowerShell 窗口；进程名安全推导，修复重命名 exe 后重启静默失败（rev10） |
 
 正式版本的约定：CHANGELOG 有独立段落 + annotated `vX.Y.Z` tag + 中英双文的 GitHub Release。快照与归档版本只保留 tag，不建 Release。
 
