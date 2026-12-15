@@ -161,7 +161,7 @@ node lib/patcher.mjs clean --backups                     # 连保存的原版一
 | status | 命令 | 含义 |
 |---|---|---|
 | `patched` | status / apply | 当前壳带的就是本版本补丁 |
-| `patched-v1` … `patched-v7` | status | 旧版本补丁（0.2.x / 0.3.0 / 0.3.1 / 0.3.2 / 0.3.3 / 0.3.4 / 0.3.5），下次启动自动升级 |
+| `patched-v1` … `patched-v9` | status | 旧版本补丁（0.2.x / 0.3.0 / 0.3.1 / 0.3.2 / 0.3.3 / 0.3.4 / 0.3.5 / 0.3.6 / 0.3.7 开发版），下次启动自动升级 |
 | `clean` | status / restore | 官方原版结构，没有补丁 |
 | `already` | apply | 已经是最新补丁，什么都没写 |
 | `dry-run` | apply `--dry-run` | 结构可以打补丁，但没有写盘 |
@@ -235,7 +235,7 @@ node lib/patcher.mjs status --json
 Release 正文**中英双文**（同一段里先中文、后 `### English`），发布说明以 `CHANGELOG.md` 该版本段为唯一来源。注意编码：工作流跑在 ubuntu 上直接读 UTF-8，本地补发时也必须用 UTF-8 写 notes 文件（Node `writeFileSync` 或 `.NET UTF8Encoding($false)`），**不要**用 PowerShell 5.1 的 `Out-File` / `Set-Content` 默认编码——那会把中文变成乱码（0.3.0 的 release 就这么坏过）。
 
 ```bash
-git tag v0.3.6 && git push origin v0.3.6
+git tag v0.3.7 && git push origin v0.3.7
 ```
 
 ## English

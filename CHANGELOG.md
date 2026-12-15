@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## 0.3.7 — 2026-12-01
+## 0.3.7 — 2026-12-15
 
 ### 中文
 
